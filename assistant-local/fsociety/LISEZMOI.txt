@@ -1,0 +1,68 @@
+﻿fsociety v3  -  multitool Network / OSINT / chiffrement  -  made by CLM
+=====================================================================
+
+INSTALLATION
+  1. Clic droit sur le .zip > "Extraire tout..."
+  2. Double-clic sur  installer.bat
+     -> copie le tool dans  %LOCALAPPDATA%\fsociety
+     -> cree un raccourci "fsociety" (avec icone) sur le bureau
+  3. Double-clic sur le raccourci "fsociety" du bureau.
+
+  Sans installer : double-clic directement sur  lancer.bat
+
+PLEIN ECRAN / FENETRE
+  - Le tool s'ouvre en plein ecran.
+  - F11 (ou Alt+Entree) : passe en fenetre, puis F11 pour revenir en plein ecran.
+  - Tu peux aussi redimensionner la fenetre a la souris : tout se redessine
+    (logo, menus, ecrans des outils). En petite fenetre les listes defilent.
+  - Taille minimum : 86 x 24 caracteres.
+
+UTILISATION
+  Fleches              : choisir un outil (gauche/droite = changer de colonne)
+  Page prec./suiv.     : defiler plus vite
+  Entree               : lancer l'outil selectionne
+  Numero + Entree      : acces direct (ex : 31)
+  Echap                : annuler une saisie / quitter le menu
+  00                   : quitter
+
+LES 33 OUTILS
+  NETWORK  01 Ip Port Scanner     02 Ip Pinger          03 Traceroute
+           04 Dns Lookup          05 Reverse Dns        06 Mac Lookup
+           07 Ssl Checker         08 Proxy Checker      09 Network Scanner
+           10 Banner Grabber      11 Http Headers       12 Ip Config
+           13 Public Ip           14 Ip Geolocation     15 Url Expander
+           16 Wifi Info
+  OSINT    17 Email Breach Checker   18 Password Leak Check   19 Email Validator
+           20 Phone Number Lookup    21 Username Finder       22 Domain Whois
+           23 Subdomain Finder       24 Wayback Machine       25 File Metadata Viewer
+           26 Password Generator     27 Hash Identifier       28 Hash Tool
+           29 File Hasher            30 Text Encoder/Decoder  31 Crypter / Decrypter
+           32 Classic Ciphers        33 Archive Tool
+
+  31 Crypter / Decrypter : AES-256 + HMAC-SHA256, cle derivee du mot de passe
+     (PBKDF2-SHA256, 200 000 tours). Fichiers chiffres = extension .fsoc.
+     Sans le mot de passe, personne (meme pas toi) ne peut recuperer les donnees.
+
+A SAVOIR
+  - Les outils OSINT n'utilisent que des sources publiques (DNS publics, RDAP,
+    certificats publics, Wayback Machine, XposedOrNot, Have I Been Pwned...).
+  - 18 Password Leak Check : ton mot de passe n'est jamais envoye
+    (seulement le debut de son empreinte SHA-1).
+  - 01 Port Scanner et 09 Network Scanner : a utiliser sur TES appareils / ton
+    reseau, ou avec l'autorisation du proprietaire.
+  - Plusieurs outils ont besoin d'Internet. Les services gratuits utilises
+    peuvent parfois etre lents ou limites.
+  - Windows 10 (version 1803 ou plus recente) ou Windows 11.
+
+DEPUIS CLEARJACK
+  fsociety est aussi livre avec ClearJack : menu  9 - fsociety.
+  Il s'ouvre dans la meme fenetre ; 00 pour quitter fsociety = retour a ClearJack.
+  (l'intro pluie + made by CLM n'est jouee qu'au premier lancement)
+
+OPTIONS (si lance a la main dans PowerShell)
+  .\fsociety.ps1 -SkipIntro      saute la pluie et l'intro
+  .\fsociety.ps1 -NoFullscreen   demarre en fenetre
+
+SI WINDOWS AFFICHE UN AVERTISSEMENT
+  Fichier telecharge d'Internet : clic droit sur le .zip > Proprietes >
+  cocher "Debloquer" > OK, puis extraire a nouveau.

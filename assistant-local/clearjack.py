@@ -15,6 +15,7 @@ import os
 import shutil
 import subprocess
 import sys
+import time
 
 import interface as ui
 import optimisation as opt
@@ -679,18 +680,88 @@ def outils_recommandes():
             _ecran_a_eviter()
 
 
+# =====================================================================
+#  9. FSOCIETY : le multitool réseau / OSINT (PowerShell, made by CLM)
+# =====================================================================
+
+_DOSSIER = os.path.dirname(os.path.abspath(__file__))
+C_FSOC = ui._txt(235, 20, 45)                    # le rouge de fsociety
+_fsoc_intro_vue = False                          # l'intro (pluie + « made by CLM ») : 1re fois seulement
+
+
+def _chemin_fsociety():
+    """fsociety.ps1 : le dossier « fsociety » livré avec ClearJack, sinon la copie
+    installée par son installer.bat (%LOCALAPPDATA%\\fsociety)."""
+    candidats = [os.path.join(_DOSSIER, "fsociety", "fsociety.ps1")]
+    if os.environ.get("LOCALAPPDATA"):
+        candidats.append(os.path.join(os.environ["LOCALAPPDATA"], "fsociety", "fsociety.ps1"))
+    return next((c for c in candidats if os.path.isfile(c)), None)
+
+
+def _apres_fsociety():
+    """Remet la console dans l'état de ClearJack : couleurs, curseur, titre de la
+    fenêtre, et on jette les touches restées dans le tampon."""
+    if WINDOWS:
+        os.system("")                            # mode ANSI réactivé (au cas où)
+    ui._ecrire(ui.RESET + "\x1b[?25h\x1b]0;ClearJack\x07")
+    try:
+        import msvcrt
+        while msvcrt.kbhit():
+            msvcrt.getwch()
+    except Exception:
+        pass
+
+
+def fsociety():
+    """Lance fsociety DANS la même fenêtre. « 00 » dans fsociety → retour ici."""
+    global _fsoc_intro_vue
+    _entete("FSOCIETY · réseau & OSINT · made by CLM")
+    if _windows_seulement():
+        return
+    script = _chemin_fsociety()
+    ps = shutil.which("pwsh") or shutil.which("powershell")
+    if not script or not ps:
+        if not script:
+            _ecrire("  " + C_DANGER + "fsociety.ps1 introuvable : le dossier « fsociety » doit être à côté de clearjack.py.")
+        else:
+            _ecrire("  " + C_DANGER + "PowerShell introuvable sur ce PC.")
+        _pause()
+        return
+    # petite transition, puis fsociety prend la main sur la fenêtre
+    ui._ecrire(ui.RESET + "\x1b[2J\x1b[H")
+    msg = "connexion à fsociety..."
+    ui._ecrire("\n" * (ui._dim()[1] // 2) + " " * max((ui.largeur() - len(msg)) // 2, 0) + C_FSOC)
+    for ch in msg:
+        ui._ecrire(ch)
+        time.sleep(0.025)
+    time.sleep(0.35)
+    ui._ecrire(ui.RESET + "\x1b[2J\x1b[H")
+    # -NoFullscreen : la fenêtre reste comme elle est (F11 marche toujours dans fsociety)
+    args = [ps, "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", script, "-NoFullscreen"]
+    if _fsoc_intro_vue:
+        args.append("-SkipIntro")
+    try:
+        subprocess.call(args)
+    except KeyboardInterrupt:
+        pass
+    finally:
+        _fsoc_intro_vue = True
+        _apres_fsociety()
+
+
 def _menu_items(items):
-    """Un cadre arrondi centré : numéro · titre · description (coupée si trop longue)."""
+    """Un cadre arrondi centré : numéro · titre · description (coupée si trop longue).
+    Un 4e élément facultatif donne la couleur du titre."""
     larg = min(70, _largeur() - 4)
     dedans = larg - 2
     _ecrire(_centrer(C_CADRE + "╭" + "─" * dedans + "╮", larg))
-    for num, titre, desc in items:
+    for num, titre, desc, *coul in items:
         tete = f"  {num:>2}  "
         titre = titre[:30].ljust(31)
         reste = max(dedans - len(tete) - len(titre), 0)
         desc = desc[:reste].ljust(reste)
-        ligne = (C_CADRE + "│" + C_NUM + ui.GRAS + tete + ui.BASE + C_TEXTE + titre
-                 + C_DISCRET + desc + C_CADRE + "│")
+        ligne = (C_CADRE + "│" + C_NUM + ui.GRAS + tete + ui.BASE + (coul[0] if coul else C_TEXTE)
+                 + titre + ui.BASE + C_DISCRET + desc + C_CADRE + "│")
         _ecrire(_centrer(ligne, larg))
     _ecrire(_centrer(C_CADRE + "╰" + "─" * dedans + "╯", larg))
 
@@ -705,13 +776,15 @@ def menu_principal():
                      ("5", "Mode performances", "plan d'alimentation"),
                      ("6", "Programmes au démarrage", "démarrer Windows plus vite"),
                      ("7", "Coffre", "chiffrer tes fichiers"),
-                     ("8", "Outils recommandés", "les meilleurs logiciels gratuits"),
+                     ("8", "Outils recommandés", "meilleurs logiciels gratuits"),
+                     ("9", "fsociety", "réseau & OSINT · made by CLM", C_FSOC + ui.GRAS),
                      ("0", "Quitter", "")])
         c = _demander("Ton choix")
         if c in ("0", "q", "exit", "quitter"):
             return
         actions = {"1": diagnostic, "2": menu_nettoyage, "3": booster, "4": materiel,
-                   "5": performances, "6": opt.ecran_demarrage, "8": outils_recommandes, "7": lambda: coffre.menu({})}
+                   "5": performances, "6": opt.ecran_demarrage, "7": lambda: coffre.menu({}),
+                   "8": outils_recommandes, "9": fsociety, "fsociety": fsociety}
         if c in actions:
             try:
                 actions[c]()

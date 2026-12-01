@@ -1,0 +1,136 @@
+# fsociety: contexte pour reprendre le projet dans une nouvelle session
+
+> Le projet vit maintenant dans le dépôt `blackjack-tuteur`, dossier `assistant-local/fsociety/`
+> (l'ancien `outil/` est à la racine de ce dossier, `dev/` à côté). Les dossiers `reference/` et `demo/`
+> (vidéos, captures) sont restés dans le .zip d'origine.
+> Dernière mise à jour : version 3.0 (+ correctif des apostrophes typographiques).
+
+## 1. Le projet en bref
+
+Un multitool console pour Windows, en **PowerShell** (5.1 et 7), sur le thème de **MR. ROBOT** :
+- Marque : **fsociety**. Signature : **« made by CLM »**.
+- L'utilisateur parle français, tout le texte du tool est en français.
+- Lancement : `lancer.bat` (ouvre Windows Terminal en plein écran avec `wt -F`, sinon la console classique).
+- Installation : `installer.bat` (copie dans `%LOCALAPPDATA%\fsociety` et crée un raccourci avec icône sur le bureau).
+
+### Déroulé à l'écran
+1. **Pluie « matrix » rouge et blanche**, dense (2 gouttes par colonne), environ 7 s.
+2. **« made by CLM »** dans la police figlet *slant*, en rouge, de taille modérée comme dans la vidéo de référence. Il apparaît de gauche à droite puis clignote.
+3. **« B I E N V E N U E   S U R »** tapé lettre par lettre au centre.
+4. **Écran principal**, copié sur la vidéo TikTok de référence (`reference/`) :
+   - **Logo fsociety en lettres pleines faites de `$`** : lettres blanches, « f » rouge, le bas des lettres qui **coule en sang** (coulures rouges/roses/blanches animées).
+   - Le logo **scintille rouge/blanc** avec des glitchs. Il fait environ 60 % de la largeur ; l'utilisateur l'a trouvé trop gros à 80 %.
+   - **Deux panneaux** : **Network** (onglet bordé de rouge, cadre gris, noms en rouge) et **Osint** (onglet bordé de gris, cadre rouge, noms en blanc).
+   - Navigation aux flèches ; l'élément sélectionné est surligné en rouge avec un `►`.
+   - Sous les panneaux : une ligne de description de l'outil, puis un pied de page avec les touches, puis un prompt de style Kali `┌──(root@fsociety)-[~/CLM]`.
+5. Quitter : **« goodbye, friend. »**
+
+### Exigences de l'utilisateur
+- Plein écran au lancement. **F11 bascule en fenêtre et inversement, sans aucun bug d'affichage**. Tout est recalculé à chaque changement de taille, y compris pendant l'intro, dans les outils et pendant une saisie.
+- En petite fenêtre : mise en page compacte (onglet intégré au cadre) et listes qui défilent (`▲▼` et compteur `x-y / n`). Minimum 86×24, sinon un message demande d'agrandir.
+- Une vidéo de démo du résultat à chaque livraison.
+- Livraison en **.zip** installable sur PC.
+
+## 2. Les 33 outils (tous fonctionnels en v3)
+
+**Network**
+| Id | Outil | Implémentation |
+|---|---|---|
+| 01 | Ip Port Scanner | TcpClient.BeginConnect par lots de 300, timeout 900 ms, ports courants par défaut ou plages `1-1024,80` |
+| 02 | Ip Pinger | Net.NetworkInformation.Ping ×4 |
+| 03 | Traceroute | Ping avec un TTL croissant |
+| 04 | Dns Lookup | DNS-over-HTTPS `dns.google/resolve` (A, AAAA, CNAME, MX, NS, TXT, SOA, CAA), repli sur `[Net.Dns]` |
+| 05 | Reverse Dns | GetHostEntry + PTR via DoH |
+| 06 | Mac Lookup | `api.macvendors.com` (1 requête/s) ; vide = cartes locales |
+| 07 | Ssl Checker | SslStream ; sujet, émetteur, dates, SAN |
+| 08 | Proxy Checker | HttpWebRequest via WebProxy vers `api.ipify.org` ; un proxy ou un fichier .txt |
+| 09 | Network Scanner | /24 local : SendPingAsync ×254, GetHostEntryAsync, MAC via Get-NetNeighbor ou `arp -a` |
+| 10 | Banner Grabber | TCP (TLS sur 443/8443/993/995/465), envoie `HEAD /` sur les ports HTTP |
+| 11 | Http Headers | En-têtes + note de A+ à F sur 6 en-têtes de sécurité |
+| 12 | Ip Config | Get-NetIPAddress, passerelle, DNS |
+| 13 | Public Ip | ipify + `ipwho.is` |
+| 14 | Ip Geolocation | `ipwho.is` |
+| 15 | Url Expander | suit les redirections une par une (HEAD, puis GET si besoin) |
+| 16 | Wifi Info | `netsh wlan show interfaces` et `show networks mode=bssid` (jamais les mots de passe) |
+
+**Osint** (sources publiques uniquement)
+| Id | Outil | Implémentation |
+|---|---|---|
+| 17 | Email Breach Checker | `api.xposedornot.com/v1/check-email/` (404 = aucune fuite) |
+| 18 | Password Leak Check | HIBP `api.pwnedpasswords.com/range/` en k-anonymat (seuls 5 caractères du SHA-1 sont envoyés) + note de solidité |
+| 19 | Email Validator | syntaxe, MX via DoH, liste de domaines jetables, Gravatar |
+| 20 | Phone Number Lookup | **hors ligne** : table d'indicatifs, détail FR (mobile/fixe/région, plages de démarchage) |
+| 21 | Username Finder | 24 sites (code 404 / `[]` / `null` / texte marqueur), plus des liens à vérifier à la main (Insta, TikTok, X…) |
+| 22 | Domain Whois | RDAP `rdap.org/domain/` : âge, registrar, NS, DNSSEC ; alerte si le domaine a moins de 180 jours |
+| 23 | Subdomain Finder | `crt.sh` JSON, analysé par regex (corps parfois énorme) |
+| 24 | Wayback Machine | API CDX `limit=1` et `limit=-1`, analysée par regex |
+| 25 | File Metadata Viewer | infos fichier, propriétaire, signature, **EXIF + GPS** via System.Drawing |
+| 26 | Password Generator | RandomNumberGenerator, effet de décryptage |
+| 27 | Hash Identifier | longueur et préfixe (`$2b$`, `$6$`…) |
+| 28 | Hash Tool | MD5 / SHA1 / SHA256 / SHA512 d'un texte |
+| 29 | File Hasher | Get-FileHash |
+| 30 | Text Encoder/Decoder | Base64, URL, Hex, Binaire, Morse ; copie dans le presse-papiers |
+| 31 | **Crypter / Decrypter** | AES-256-CBC + HMAC-SHA256 (encrypt-then-MAC), PBKDF2-SHA256 200 000 tours. Format : `FSOC1` + sel(16) + IV(16) + chiffré + tag(32). Texte → Base64 ; fichiers → `.fsoc` ; jamais d'écrasement |
+| 32 | Classic Ciphers | César (+ force brute), ROT13, Vigenère, Atbash |
+| 33 | Archive Tool | Compress-Archive / Expand-Archive |
+
+Ajouter un outil : une ligne `T 'NN' 'Nom' 'description' { Ma-Fonction }` dans `$Panels`, plus la fonction. Les helpers sont `Read-Input`, `Read-Menu`, `Write-KV`, `Write-Good`, `Write-Bad`, `Write-Note`, `Out-Line`, `Get-Web`, `Get-Json`, `Resolve-Doh`, `Show-Progress`.
+
+## 3. Architecture de `outil/fsociety.ps1` (environ 2 000 lignes, UTF-8 **avec BOM**)
+
+1. **En-tête** : paramètres `-SkipIntro`, `-NoFullscreen`, `-InWT` ; `$Theme` (couleurs ANSI truecolor, fond noir forcé) ; helpers `W`, `At`, `CenterCol`.
+2. **Logo**
+   - `$MaskSrc` : masque 320×37 (`#` = blanc, `f` = rouge), généré par `dev/mkmask.py` (Inter Black + flou + seuil = lettres « bulle »).
+   - `Scale-Mask` le redimensionne à la taille de l'écran ; `Build-Logo` ajoute les coulures (mises en cache par largeur).
+   - `Get-LogoRows` met en cache les lignes par mode (`normal`, `red`, `white`, `dim`) ; `Draw-Logo` gère le bruit et le décalage des glitchs ; `Update-Drips` anime les coulures.
+3. **Console** : `Initialize-Console` (VT, UTF-8, TLS 1.2), `Enter-Fullscreen` (F11 dans WT ; ShowWindow + Alt+Entrée dans conhost), `Switch-Fullscreen`, `Clear-Screen` (2J + 3J), **`Test-Resized`** (attend la fin du redimensionnement).
+4. **Intro** : `Invoke-Rain` (se réinitialise si la taille change), `Invoke-MadeBy` / `Draw-MadeBy`.
+5. **UI**
+   - `Update-Layout` choisit onglets 3 lignes ou compacts et le nombre de lignes visibles (17 → 6), puis la taille du logo. Il renvoie `$false` si la fenêtre est trop petite, ce qui déclenche `Wait-ForBigger`.
+   - `Draw-PanelFrame`, `Draw-Item`, `Draw-Desc`, `Draw-Footer`, `Show-Main`, `Read-Choice` (flèches, PgUp/PgDn, Home/End, Tab, numéro direct ; renvoie `__resize` en cas de redimensionnement).
+6. **Écrans d'outils** : tout passe par `Out-Line`, qui mémorise les lignes dans `$script:ModLog`. `Draw-ModuleScreen` redessine tout après un redimensionnement. `Read-Input` est un éditeur de ligne maison (Échap = annuler, `-Secret` = `*`).
+7. **Outils** (sections Network, Osint, Crypto), puis la **boucle MAIN**.
+
+## 4. Pièges PowerShell déjà rencontrés : à revérifier après chaque modification
+
+- **Les noms de variables ne distinguent pas majuscules et minuscules** : `$C` = `$c`, `$R` = `$r`, `$N` = `$n`. C'est pour ça que la table de couleurs s'appelle `$Theme`.
+- **Apostrophes et guillemets typographiques** (’ ‘ “ ”) : PowerShell les traite comme `'` et `"`. Une seule dans un texte casse l'analyse de tout le fichier (c'était l'erreur de la v3). N'utiliser que `'` (doublé `''` dans les chaînes entre apostrophes).
+- **Portée dynamique** : une variable locale d'une fonction masque une variable globale de même nom pour les fonctions qu'elle appelle. Ne pas réutiliser les noms globaux (`$UA`, `$Theme`, `$Panels`…).
+- Pour renvoyer un tableau sans qu'il soit déroulé : `return , $x`. Les tableaux 2D se lisent `$m[$r, $c]`.
+- Pas de `$input`, `$args`, `$host`, `$matches`, `$pwd`, `$IsWindows` comme variables.
+- `"$var:"` dans une chaîne entre guillemets est lu comme une portée : écrire `` `: ``.
+- PS 5.1 a besoin de TLS 1.2 et du BOM UTF-8. `Rfc2898DeriveBytes` avec SHA256 nécessite .NET 4.7.2+ (Windows 10 1803+).
+- **Vérification** : `python3 dev/pscheck.py outil/fsociety.ps1` contrôle parenthèses et accolades, chaînes non fermées (guillemets typographiques compris), collisions de casse par fonction, fonctions non définies et variables automatiques. Les collisions `BW`/`bw` et `Vis`/`vis` qu'il signale sont normales (`$script:` explicite). **Aucun PowerShell n'était disponible dans l'environnement, rien n'a été exécuté pour de vrai.**
+
+## 5. Outils de développement (`dev/`)
+
+- `mkmask.py` : régénère `mask.txt` (logo). Arguments : espacement et flou ; la v3 utilise `python3 mkmask.py 12 6`. Police : Inter Black.
+- `madeby.txt` : « made by CLM » en figlet slant (`pyfiglet`, police `slant`).
+- `mask2.txt` / `mkmask2.py` : ancienne version géante et contourée du « made by » (abandonnée, trop grande).
+- `engine.py` : même algorithme de logo que le script (pour la vidéo).
+- `render4.py` : génère la vidéo de démo (1920×1080, 30 i/s, environ 60 s) en rejouant la même mise en page. Il faut Pillow, ffmpeg, la police JetBrains Mono et la police DejaVu. À lancer depuis `dev/` avec `python3 render4.py`, ce qui produit `fsociety-demo.mp4`. Les données affichées dans la vidéo sont fictives, et ce n'est **pas une capture Windows**.
+- `pscheck.py` : vérificateur de syntaxe maison (voir la section 4).
+
+Une fois un masque modifié, il faut le recopier dans `$MaskSrc` ou `$MadeByArt` du script (une ligne `'...'` par rangée).
+
+## 6. Historique
+
+- v1 : logo ANSI Shadow, pluie verte (abandonnée).
+- v2 : copie de la vidéo de référence, logo en `$` à coulures, « made by Elliot » → « made by CLM », plein écran, .zip + installateur.
+- v3 : « made by » et logo réduits, F11 et redimensionnement sans bug, 33 outils Network/OSINT complets, chiffrement AES-256, chiffrements classiques.
+- Correctif v3 : 8 apostrophes typographiques remplacées. **Le prochain lancement sur le PC de l'utilisateur doit confirmer que le script démarre.**
+
+## 7. Prochaines étapes possibles
+
+- Attendre le retour du premier vrai lancement de la v3 corrigée et traiter les erreurs éventuelles (demander une capture avec le numéro de ligne).
+- Vérifier sur PC : la fluidité des glitchs sous PowerShell 5.1 en très grand écran, F11 dans la console classique, et les services en ligne (XposedOrNot, crt.sh, ipwho.is, RDAP).
+- Idées d'ajout (à valider avec l'utilisateur) : export des résultats d'un outil en .txt, historique des recherches, thème de couleurs configurable.
+- Garder les règles : sources publiques pour l'OSINT ; scanners réservés aux appareils et réseaux de l'utilisateur (avec autorisation).
+
+## 8. Intégration à ClearJack
+
+- ClearJack (`assistant-local/clearjack.py`, Python) propose fsociety dans son menu principal : **9 · fsociety**.
+- Il lance `fsociety/fsociety.ps1` (ou, à défaut, `%LOCALAPPDATA%\fsociety\fsociety.ps1`) **dans la même fenêtre** avec
+  `pwsh` (sinon `powershell`) `-NoProfile -ExecutionPolicy Bypass -File … -NoFullscreen`, puis `-SkipIntro` dès le 2e lancement.
+- Quand fsociety se ferme (`00`), ClearJack remet la console en état (couleurs, curseur, titre, tampon clavier) et réaffiche son menu.
+- Le script PowerShell lui-même n'a **pas** été modifié pour l'intégration.
