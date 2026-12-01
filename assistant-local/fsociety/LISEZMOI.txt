@@ -59,9 +59,15 @@ DEPUIS CLEARJACK
   Il s'ouvre dans la meme fenetre ; 00 pour quitter fsociety = retour a ClearJack.
   (l'intro pluie + made by CLM n'est jouee qu'au premier lancement)
 
+THEMES (communs avec ClearJack)
+  rouge (d'origine), glace (bleu), matrix (vert), blanc, violet.
+  Le theme se choisit dans ClearJack : menu 10 - Theme. fsociety suit ce choix,
+  meme lance seul (il lit %LOCALAPPDATA%\ClearJack\theme.txt). Sans choix : rouge.
+
 OPTIONS (si lance a la main dans PowerShell)
   .\fsociety.ps1 -SkipIntro      saute la pluie et l'intro
   .\fsociety.ps1 -NoFullscreen   demarre en fenetre
+  .\fsociety.ps1 -Palette glace  force un theme (rouge, glace, matrix, blanc, violet)
 
 SI WINDOWS AFFICHE UN AVERTISSEMENT
   Fichier telecharge d'Internet : clic droit sur le .zip > Proprietes >

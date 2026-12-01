@@ -8,27 +8,87 @@
 
     Options   : -SkipIntro      saute la pluie et l'intro
                 -NoFullscreen   ne passe pas en plein écran
+                -Palette nom    thème : rouge, glace, matrix, blanc, violet
+                                (sinon le thème choisi dans ClearJack, sinon rouge)
 
     Les outils OSINT n'utilisent que des sources publiques. Le scanner de ports et le scanner réseau
     sont faits pour TES appareils / ton réseau (ou ceux pour lesquels tu as l'autorisation).
 #>
-param([switch]$SkipIntro, [switch]$NoFullscreen, [switch]$InWT)
+param([switch]$SkipIntro, [switch]$NoFullscreen, [switch]$InWT, [string]$Palette = '')
 
 $Version = '3.0'
 $ESC = [char]27
 function Fg([int]$r, [int]$g, [int]$b) { "$ESC[38;2;${r};${g};${b}m" }
+function FgA($c) { Fg $c[0] $c[1] $c[2] }
+function BgC($c) { "$ESC[48;2;" + $c[0] + ';' + $c[1] + ';' + $c[2] + 'm' }
+
+# ── THÈMES (les mêmes que ClearJack) ──────────────────────────────────────────
+# A = couleur principale, A2 = moyenne, AD = sombre, Drip = 6 teintes des coulures,
+# Rain = 5 teintes de la pluie (de la tête claire à la traîne sombre).
+# Le thème vient de -Palette, sinon du choix fait dans ClearJack
+# (%LOCALAPPDATA%\ClearJack\theme.txt), sinon rouge.
+$Palettes = @{
+    rouge = @{
+        A    = @(235, 20, 45)
+        A2   = @(170, 10, 30)
+        AD   = @(95, 6, 18)
+        Drip = @(@(255, 36, 48), @(215, 18, 32), @(160, 8, 22), @(255, 90, 70), @(255, 150, 160), @(255, 230, 230))
+        Rain = @(@(255, 255, 255), @(255, 120, 130), @(235, 20, 45), @(150, 10, 28), @(70, 5, 14))
+    }
+    glace = @{
+        A    = @(80, 180, 250)
+        A2   = @(50, 110, 210)
+        AD   = @(25, 45, 90)
+        Drip = @(@(120, 200, 255), @(70, 150, 235), @(40, 90, 180), @(150, 220, 255), @(200, 235, 255), @(235, 248, 255))
+        Rain = @(@(255, 255, 255), @(170, 225, 255), @(80, 180, 250), @(40, 100, 190), @(15, 35, 80))
+    }
+    matrix = @{
+        A    = @(40, 220, 90)
+        A2   = @(20, 150, 60)
+        AD   = @(8, 70, 28)
+        Drip = @(@(60, 255, 120), @(30, 200, 80), @(15, 140, 50), @(120, 255, 160), @(180, 255, 200), @(230, 255, 235))
+        Rain = @(@(230, 255, 235), @(140, 255, 170), @(40, 220, 90), @(15, 130, 50), @(5, 55, 20))
+    }
+    blanc = @{
+        A    = @(235, 238, 245)
+        A2   = @(150, 155, 168)
+        AD   = @(70, 74, 84)
+        Drip = @(@(245, 245, 250), @(200, 204, 214), @(150, 155, 168), @(255, 255, 255), @(220, 225, 235), @(180, 185, 195))
+        Rain = @(@(255, 255, 255), @(210, 215, 225), @(160, 165, 178), @(100, 104, 115), @(45, 48, 55))
+    }
+    violet = @{
+        A    = @(175, 90, 255)
+        A2   = @(120, 50, 200)
+        AD   = @(55, 20, 95)
+        Drip = @(@(190, 110, 255), @(150, 70, 230), @(100, 40, 170), @(230, 120, 255), @(240, 180, 255), @(250, 230, 255))
+        Rain = @(@(255, 255, 255), @(215, 160, 255), @(175, 90, 255), @(110, 45, 180), @(45, 15, 80))
+    }
+}
+$PalName = ([string]$Palette).Trim().ToLower()
+if (-not $PalName -and $env:LOCALAPPDATA) {
+    $ThemeFile = Join-Path $env:LOCALAPPDATA 'ClearJack\theme.txt'
+    if (Test-Path -LiteralPath $ThemeFile) { try { $PalName = ([IO.File]::ReadAllText($ThemeFile)).Trim().ToLower() } catch {} }
+}
+if (-not $PalName -or -not $Palettes.ContainsKey($PalName)) { $PalName = 'rouge' }
+$CurPal = $Palettes[$PalName]
+# texte de la ligne sélectionnée : sombre si la couleur principale est claire (lisible)
+$SelTxt = "$ESC[1m" + (Fg 255 255 255)
+if ((0.299 * $CurPal.A[0] + 0.587 * $CurPal.A[1] + 0.114 * $CurPal.A[2]) -gt 140) { $SelTxt = "$ESC[1m" + (Fg 8 8 8) }
+
 $BG = "$ESC[48;2;0;0;0m"
 $Theme = @{
-    Red    = Fg 235 20 45
-    Red2   = Fg 170 10 30
-    RedDim = Fg 95 6 18
+    Red    = FgA $CurPal.A
+    Red2   = FgA $CurPal.A2
+    RedDim = FgA $CurPal.AD
     White  = Fg 245 245 245
     WhiteB = "$ESC[1m" + (Fg 255 255 255)
     Gray   = Fg 150 150 150
     Dark   = Fg 75 75 75
     Bold   = "$ESC[1m"
     Reset  = "$ESC[0m" + $BG
-    SelBg  = "$ESC[48;2;235;20;45m"
+    SelBg  = BgC $CurPal.A
+    SelFg  = $SelTxt
+    Bad    = Fg 235 20 45
 }
 function W([string]$s) { [Console]::Write($s) }
 function At([int]$row, [int]$col) { "$ESC[${row};${col}H" }
@@ -91,7 +151,7 @@ $MadeByArt = @(
 )
 
 # couleurs des coulures de sang : 6 teintes x 5 niveaux de luminosité
-$DripPal  = @(@(255, 36, 48), @(215, 18, 32), @(160, 8, 22), @(255, 90, 70), @(255, 150, 160), @(255, 230, 230))
+$DripPal  = $CurPal.Drip
 $DripW    = @(3, 3, 2, 1.5, 1, 0.4)
 $Levels   = @(1.0, 0.82, 0.64, 0.46, 0.3)
 $DripAnsi = New-Object 'string[]' 30
@@ -371,7 +431,7 @@ function Restore-Console { W "$ESC[0m$ESC[2J$ESC[3J$ESC[H$ESC[?25h" }
 # ═══════════════════════════════════════════════════════════════════════════
 function Invoke-Rain([double]$Seconds = 7) {
     $pool = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ$#@%&*+=<>?/\|'.ToCharArray()
-    $sc = @((Fg 255 255 255), (Fg 255 120 130), (Fg 235 20 45), (Fg 150 10 28), (Fg 70 5 14))
+    $sc = @($CurPal.Rain | ForEach-Object { Fg $_[0] $_[1] $_[2] })
     $white = $Theme.White; $red = $sc[2]
     $sb = New-Object System.Text.StringBuilder
     $sw = [Diagnostics.Stopwatch]::StartNew()
@@ -642,7 +702,7 @@ function Draw-Item([int]$p, [int]$i) {
     $s = $border + '│'
     if ($sel) { $s += $Theme.Red + '►' } else { $s += ' ' }
     $s += ' ' + $Theme.Red + '[' + $Theme.White + $m.Id + $Theme.Red + '] '
-    if ($sel) { $s += $Theme.SelBg + $Theme.WhiteB + $name.PadRight($nw) + $Theme.Reset }
+    if ($sel) { $s += $Theme.SelBg + $Theme.SelFg + $name.PadRight($nw) + $Theme.Reset }
     else { $s += $nameC + $name.PadRight($nw) }
     $s += $border + '│' + $Theme.Reset
     W ((At $r $x) + $s)
@@ -802,7 +862,7 @@ function Write-KV([string]$k, [string]$v) {
 function Write-Note([string]$s) { Out-Line ('   ' + $Theme.Dark + $s) }
 function Write-Title([string]$s) { Out-Line ''; Out-Line ('   ' + $Theme.Bold + $Theme.Red + '■ ' + $Theme.White + $s) }
 function Write-Good([string]$k, [string]$v) { Out-Line ('   ' + $Theme.Red + '› ' + $Theme.Gray + $k.PadRight(25) + (Fg 80 230 120) + '✔ ' + $v) }
-function Write-Bad([string]$k, [string]$v)  { Out-Line ('   ' + $Theme.Red + '› ' + $Theme.Gray + $k.PadRight(25) + $Theme.Red + '✘ ' + $v) }
+function Write-Bad([string]$k, [string]$v)  { Out-Line ('   ' + $Theme.Red + '› ' + $Theme.Gray + $k.PadRight(25) + $Theme.Bad + '✘ ' + $v) }
 
 # saisie maison : réagit au redimensionnement, Échap = annuler
 function Read-Input([string]$label, [switch]$Secret) {

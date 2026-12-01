@@ -133,4 +133,16 @@ Une fois un masque modifié, il faut le recopier dans `$MaskSrc` ou `$MadeByArt`
 - Il lance `fsociety/fsociety.ps1` (ou, à défaut, `%LOCALAPPDATA%\fsociety\fsociety.ps1`) **dans la même fenêtre** avec
   `pwsh` (sinon `powershell`) `-NoProfile -ExecutionPolicy Bypass -File … -NoFullscreen`, puis `-SkipIntro` dès le 2e lancement.
 - Quand fsociety se ferme (`00`), ClearJack remet la console en état (couleurs, curseur, titre, tampon clavier) et réaffiche son menu.
-- Le script PowerShell lui-même n'a **pas** été modifié pour l'intégration.
+- Pour le lancement, le script n'a pas été modifié ; il l'a été ensuite pour les **thèmes communs** (ci-dessous).
+
+### Thèmes communs (rouge, glace, matrix, blanc, violet)
+- Dans fsociety : la table `$Palettes` (en haut du script) donne pour chaque thème `A` (couleur principale, ex-rouge),
+  `A2`, `AD`, `Drip` (6 teintes des coulures) et `Rain` (5 teintes de la pluie). `$Theme.Red/Red2/RedDim/SelBg` en découlent.
+  Les noms des clés `Red*` sont gardés pour ne rien toucher au reste du script.
+- Choix du thème : `-Palette nom`, sinon `%LOCALAPPDATA%\ClearJack\theme.txt`, sinon `rouge`.
+- `$Theme.SelFg` : texte de la ligne sélectionnée, sombre si la couleur principale est claire (glace, matrix, blanc).
+- `$Theme.Bad` : les ✘ de `Write-Bad` restent rouges dans tous les thèmes.
+- Dans ClearJack : `THEMES_CJ` + `appliquer_theme_cj()` (recolore aussi `ui.OR/CYAN/TEXTE/DISCRET/FOND/BASE` et l'iris de l'œil),
+  menu **10 · Thème**, fichier commun écrit par `_sauver_theme()`, et `-Palette` passé à fsociety. Thème par défaut : `rouge`.
+- Pour ajouter un thème : une entrée dans `$Palettes` (fsociety) ET dans `THEMES_CJ` + `ORDRE_THEMES_CJ` (ClearJack), avec le même nom.
+- Toujours pas de PowerShell dans l'environnement de développement : vérifier avec `dev/pscheck.py`.
