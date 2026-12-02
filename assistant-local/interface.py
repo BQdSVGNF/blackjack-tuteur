@@ -21,7 +21,7 @@ PLUIE_DENSITE = 0.8        # fraction de colonnes de pluie actives (0 = aucune, 
 PLUIE_VITESSE = 1.0        # multiplicateur de vitesse de la pluie
 TITRE_CYCLE = True         # True = le titre cycle l'arc-en-ciel, False = couleur fixe
 SON = True                 # bips de validation
-CRT = True                 # effet scanlines / vieil écran
+CRT = False                # effet scanlines / vieil écran (les petits traits) : coupé par défaut
 MENU_ANIME = True          # fond animé du menu (pluie Matrix + titre arc-en-ciel) ; coupe-le dans Paramètres [14] si ça scintille
 
 
