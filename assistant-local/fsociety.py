@@ -1,6 +1,7 @@
-"""ClearJack : nettoyer et optimiser son PC Windows, sans IA.
+"""fsociety : nettoyer, optimiser et protéger son PC Windows + le multitool
+Network & OSINT (fsociety.ps1). Made by CLM.
 
-Lancement : double-clic sur lancer_clearjack.bat (ou « python clearjack.py »).
+Lancement : double-clic sur lancer_fsociety.bat (ou « python fsociety.py »).
 
 Principes :
   · rien n'est supprimé ni modifié sans confirmation explicite (o/n) ;
@@ -18,6 +19,7 @@ import sys
 import time
 
 import interface as ui
+import logo
 import optimisation as opt
 import coffre
 
@@ -33,49 +35,44 @@ C_DANGER = ui._txt(255, 100, 100)
 C_CADRE = ui._txt(70, 110, 160)
 C_NUM = ui._txt(130, 200, 255)
 
-# ---------- Thèmes : les MÊMES dans ClearJack et dans fsociety ----------
-# Le choix est rangé dans %LOCALAPPDATA%\ClearJack\theme.txt : fsociety le lit aussi
-# (et ClearJack le lui passe avec -Palette quand il le lance).
-THEMES_CJ = {
+# ---------- Thèmes : les MÊMES ici et dans le multitool PowerShell ----------
+# Le choix est rangé dans %LOCALAPPDATA%\fsociety\theme.txt : fsociety.ps1 le lit
+# aussi (et on le lui passe avec -Palette quand on le lance d'ici).
+THEMES = {
     "rouge":  {"nom": "Rouge fsociety", "desc": "noir, rouge, blanc · Mr. Robot",
                "titre": (255, 95, 110), "texte": (232, 232, 232), "discret": (130, 130, 130),
                "cadre": (170, 10, 30), "num": (235, 20, 45), "accent": (235, 20, 45),
-               "degrade": [(255, 255, 255), (255, 205, 210), (255, 140, 150),
-                           (245, 70, 85), (220, 30, 50), (160, 10, 30)],
-               "ombre": (90, 6, 18), "fond": (0, 0, 0), "iris": ((255, 95, 68), (82, 10, 14))},
+               "ombre": (90, 6, 18), "fond": (0, 0, 0), "iris": ((255, 58, 70), (60, 0, 8)),
+               # l'œil fsociety : blanc injecté de sang, iris rouge strié de blanc
+               "oeil": {"sclere": (236, 234, 234), "paup_haut": (16, 6, 8), "paup_bas": (26, 10, 12),
+                        "ourlet": ((128, 34, 44), (116, 30, 40)), "sang": 1.0, "veine": (200, 14, 30),
+                        "fibres": 0.75, "slogan": (245, 245, 245), "entree": (245, 245, 245),
+                        "gris": (130, 130, 130)}},
     "glace":  {"nom": "Bleu glace", "desc": "bleu nuit et cyan glacé",
                "titre": (120, 220, 255), "texte": (205, 215, 230), "discret": (110, 125, 150),
                "cadre": (70, 110, 160), "num": (130, 200, 255), "accent": (80, 180, 250),
-               "degrade": [(170, 240, 255), (120, 215, 255), (80, 180, 250),
-                           (60, 145, 235), (50, 110, 210), (40, 80, 170)],
                "ombre": (40, 55, 85), "fond": (6, 8, 12), "iris": ((208, 218, 232), (38, 46, 60))},
     "matrix": {"nom": "Vert matrix", "desc": "vert phosphore sur noir",
                "titre": (120, 255, 160), "texte": (200, 245, 210), "discret": (70, 140, 90),
                "cadre": (20, 150, 60), "num": (60, 255, 120), "accent": (40, 220, 90),
-               "degrade": [(220, 255, 225), (160, 255, 185), (90, 240, 130),
-                           (40, 210, 90), (20, 165, 65), (10, 115, 45)],
                "ombre": (8, 60, 25), "fond": (0, 6, 2), "iris": ((170, 255, 190), (10, 60, 30))},
     "blanc":  {"nom": "Blanc", "desc": "blanc et gris · white hat",
                "titre": (255, 255, 255), "texte": (225, 228, 235), "discret": (125, 130, 142),
                "cadre": (150, 155, 168), "num": (255, 255, 255), "accent": (235, 238, 245),
-               "degrade": [(255, 255, 255), (235, 238, 245), (210, 214, 224),
-                           (185, 190, 202), (160, 165, 178), (135, 140, 152)],
                "ombre": (70, 74, 84), "fond": (8, 8, 10), "iris": ((208, 218, 232), (38, 46, 60))},
     "violet": {"nom": "Violet néon", "desc": "violet électrique",
                "titre": (215, 160, 255), "texte": (230, 220, 245), "discret": (125, 110, 150),
                "cadre": (120, 50, 200), "num": (190, 120, 255), "accent": (175, 90, 255),
-               "degrade": [(240, 215, 255), (215, 165, 255), (190, 120, 255),
-                           (165, 85, 245), (135, 60, 215), (100, 40, 170)],
                "ombre": (55, 20, 95), "fond": (8, 5, 14), "iris": ((220, 180, 255), (50, 20, 80))},
 }
-ORDRE_THEMES_CJ = ["rouge", "glace", "matrix", "blanc", "violet"]
+ORDRE_THEMES = ["rouge", "glace", "matrix", "blanc", "violet"]
 THEME_DEFAUT = "rouge"
-THEME_CJ = THEME_DEFAUT
+THEME = THEME_DEFAUT
 
 
 def _fichier_theme():
     base = os.environ.get("LOCALAPPDATA") or os.path.join(os.path.expanduser("~"), ".config")
-    return os.path.join(base, "ClearJack", "theme.txt")
+    return os.path.join(base, "fsociety", "theme.txt")
 
 
 def _lire_theme():
@@ -84,7 +81,7 @@ def _lire_theme():
             nom = f.read().strip().lower()
     except OSError:
         return THEME_DEFAUT
-    return nom if nom in THEMES_CJ else THEME_DEFAUT
+    return nom if nom in THEMES else THEME_DEFAUT
 
 
 def _sauver_theme(nom):
@@ -96,54 +93,31 @@ def _sauver_theme(nom):
         pass
 
 
-def appliquer_theme_cj(nom):
-    """Recolore ClearJack à chaud, y compris les écrans communs (coffre, démarrage,
-    saisie) et l'iris de l'œil."""
-    global THEME_CJ, C_TITRE, C_TEXTE, C_DISCRET, C_CADRE, C_NUM, C_FSOC, _DEGRADE, _OMBRE
-    if nom not in THEMES_CJ:
+_OEIL_DEFAUT = dict(ui.OEIL)                      # l'œil d'origine (avant tout thème)
+
+
+def appliquer_theme(nom):
+    """Recolore tout à chaud, y compris les écrans communs (coffre, démarrage,
+    saisie) et l'œil du démarrage."""
+    global THEME, C_TITRE, C_TEXTE, C_DISCRET, C_CADRE, C_NUM, C_FSOC, C_OMBRE
+    if nom not in THEMES:
         nom = THEME_DEFAUT
-    th = THEMES_CJ[nom]
-    THEME_CJ = nom
+    th = THEMES[nom]
+    THEME = nom
     C_TITRE, C_TEXTE, C_DISCRET = ui._txt(*th["titre"]), ui._txt(*th["texte"]), ui._txt(*th["discret"])
     C_CADRE, C_NUM, C_FSOC = ui._txt(*th["cadre"]), ui._txt(*th["num"]), ui._txt(*th["accent"])
-    _DEGRADE, _OMBRE = th["degrade"], ui._txt(*th["ombre"])
+    C_OMBRE = th["ombre"]
     ui.OR, ui.CYAN, ui.TEXTE, ui.DISCRET = C_FSOC, C_TITRE, C_TEXTE, C_DISCRET
     ui.FOND = ui._fond(*th["fond"])
     ui.BASE = ui.RESET + ui.FOND + ui.TEXTE
     ui._IRIS_IN, ui._IRIS_OUT = th["iris"]
+    oeil = dict(_OEIL_DEFAUT, fond=th["fond"], echap=th["accent"], fibres=0.35, glitch=True,
+                glitch_coul=(th["accent"], (245, 245, 245)))
+    oeil.update(th.get("oeil", {}))
+    ui.OEIL.clear()
+    ui.OEIL.update(oeil)
 
-# ---------- Titre en relief (lettres pleines + ombre portée) ----------
-_LETTRES = {
-    "C": [" ██████╗", "██╔════╝", "██║     ", "██║     ", "╚██████╗", " ╚═════╝"],
-    "L": ["██╗     ", "██║     ", "██║     ", "██║     ", "███████╗", "╚══════╝"],
-    "E": ["███████╗", "██╔════╝", "█████╗  ", "██╔══╝  ", "███████╗", "╚══════╝"],
-    "A": [" █████╗ ", "██╔══██╗", "███████║", "██╔══██║", "██║  ██║", "╚═╝  ╚═╝"],
-    "R": ["██████╗ ", "██╔══██╗", "██████╔╝", "██╔══██╗", "██║  ██║", "╚═╝  ╚═╝"],
-    "J": ["     ██╗", "     ██║", "     ██║", "██   ██║", "╚█████╔╝", " ╚════╝ "],
-    "K": ["██╗  ██╗", "██║ ██╔╝", "█████╔╝ ", "██╔═██╗ ", "██║  ██╗", "╚═╝  ╚═╝"],
-}
-# dégradé vertical de la face avant (haut clair → bas profond) : effet de volume
-_DEGRADE = [(170, 240, 255), (120, 215, 255), (80, 180, 250),
-            (60, 145, 235), (50, 110, 210), (40, 80, 170)]
-_OMBRE = ui._txt(40, 55, 85)                      # la tranche / l'ombre portée
-
-
-def _titre(mot="CLEARJACK"):
-    """Le titre en relief. Chaque █ prend la couleur de sa ligne (dégradé), les
-    traits ╔═╗ forment l'ombre portée en bleu ardoise : un vrai effet 3D net."""
-    lignes = []
-    for r in range(6):
-        morceaux = []
-        for lettre in mot:
-            for ch in _LETTRES[lettre][r]:
-                if ch == "█":
-                    morceaux.append(ui._txt(*_DEGRADE[r]) + ch)
-                elif ch == " ":
-                    morceaux.append(" ")
-                else:
-                    morceaux.append(_OMBRE + ch)
-        lignes.append("".join(morceaux) + ui.BASE)
-    return lignes
+C_OMBRE = (90, 6, 18)                              # ombre portée du logo (thème)
 
 
 def _largeur():
@@ -159,19 +133,38 @@ def _ecrire(texte=""):
     ui._ecrire(ui.BASE + texte + ui.BASE + "\n")
 
 
-def _entete(sous_titre):
-    """Haut de chaque écran : titre en relief (si la fenêtre est assez large) +
-    sous-titre centré."""
+def _logo(lignes_max, largeur_pref):
+    """Le logo fsociety (demi-blocs, coulures) : [] si la fenêtre est trop petite."""
+    th = THEMES[THEME]
+    tc = logo.taille(_largeur() - 4, lignes_max, largeur_pref)
+    if not tc:
+        return []
+    return [_centrer(l, tc) for l in logo.lignes(tc, th["accent"], C_OMBRE, th["fond"])]
+
+
+def _signature():
+    texte = "nettoyer · optimiser · protéger · réseau  ─  made by CLM"
+    return _centrer(C_DISCRET + "nettoyer · optimiser · protéger · réseau  " + C_CADRE + "─  "
+                    + C_FSOC + ui.GRAS + "made by CLM", len(texte))
+
+
+def _entete(sous_titre, grand=False):
+    """Haut de chaque écran : le logo fsociety + la signature, puis le sous-titre.
+    Grand logo sur le menu principal ; ailleurs il garde 6 lignes (comme avant)."""
     ui.ecran_defilant()
-    W = _largeur()
-    if W >= 76 and ui._dim()[1] >= 26:
-        _ecrire()
-        for l in _titre():
-            _ecrire(_centrer(l, 72))
-        _ecrire(_centrer(C_DISCRET + "nettoyer · optimiser · protéger", 31))
+    W, H = _largeur(), ui._dim()[1]
+    lignes = []
+    if grand and _largeur() >= 50:                 # menu : le logo prend la place qui reste
+        lignes = _logo(H - 20, 72)
+    elif _largeur() >= 50 and H >= 26:             # autres écrans : 6 lignes (comme avant)
+        lignes = _logo(6, 44)
+    _ecrire()
+    if lignes:
+        for l in lignes:
+            _ecrire(l)
+        _ecrire(_signature())
     else:
-        _ecrire()
-        _ecrire(_centrer(C_TITRE + ui.GRAS + "C L E A R J A C K", 17))
+        _ecrire(_centrer(C_FSOC + ui.GRAS + "f" + C_TEXTE + " s o c i e t y", 15))
     _ecrire()
     if sous_titre:
         trait = "─" * min(W - 8, 74)
@@ -411,7 +404,7 @@ def booster():
         if apres == classe:
             _ecrire("  " + C_OK + f"« {nom} » est maintenant en priorité {'normale' if normal else 'haute'} ✓")
         else:
-            _ecrire("  " + C_ALERTE + "Windows a refusé (il faut parfois lancer ClearJack en administrateur).")
+            _ecrire("  " + C_ALERTE + "Windows a refusé (il faut parfois lancer fsociety en administrateur).")
         _pause()
 
 
@@ -465,7 +458,7 @@ def materiel():
         _ecrire("  " + C_OK + "› " + C_TEXTE + t)
     _ecrire()
     _ecrire("  " + C_ALERTE + "Débrider la carte (BIOS modifié, tension forcée) : déconseillé — risque de")
-    _ecrire("  " + C_ALERTE + "la griller, perte de garantie, gain faible. ClearJack ne le fera pas.")
+    _ecrire("  " + C_ALERTE + "la griller, perte de garantie, gain faible. fsociety ne le fera pas.")
     _pause()
 
 
@@ -760,7 +753,7 @@ def outils_recommandes():
 
 
 # =====================================================================
-#  9. FSOCIETY : le multitool réseau / OSINT (PowerShell, made by CLM)
+#  9. NETWORK & OSINT : le multitool PowerShell fsociety.ps1 (made by CLM)
 # =====================================================================
 
 _DOSSIER = os.path.dirname(os.path.abspath(__file__))
@@ -769,7 +762,7 @@ _fsoc_intro_vue = False                          # l'intro (pluie + « made by C
 
 
 def _chemin_fsociety():
-    """fsociety.ps1 : le dossier « fsociety » livré avec ClearJack, sinon la copie
+    """fsociety.ps1 : le dossier « fsociety » livré à côté, sinon la copie
     installée par son installer.bat (%LOCALAPPDATA%\\fsociety)."""
     candidats = [os.path.join(_DOSSIER, "fsociety", "fsociety.ps1")]
     if os.environ.get("LOCALAPPDATA"):
@@ -778,11 +771,11 @@ def _chemin_fsociety():
 
 
 def _apres_fsociety():
-    """Remet la console dans l'état de ClearJack : couleurs, curseur, titre de la
+    """Remet la console dans l'état du menu : couleurs, curseur, titre de la
     fenêtre, et on jette les touches restées dans le tampon."""
     if WINDOWS:
         os.system("")                            # mode ANSI réactivé (au cas où)
-    ui._ecrire(ui.RESET + "\x1b[?25h\x1b]0;ClearJack\x07")
+    ui._ecrire(ui.RESET + "\x1b[?25h\x1b]0;fsociety\x07")
     try:
         import msvcrt
         while msvcrt.kbhit():
@@ -791,24 +784,24 @@ def _apres_fsociety():
         pass
 
 
-def fsociety():
-    """Lance fsociety DANS la même fenêtre. « 00 » dans fsociety → retour ici."""
+def reseau_osint():
+    """Lance le multitool PowerShell DANS la même fenêtre. « 00 » → retour ici."""
     global _fsoc_intro_vue
-    _entete("FSOCIETY · réseau & OSINT · made by CLM")
+    _entete("NETWORK & OSINT · 33 outils · made by CLM")
     if _windows_seulement():
         return
     script = _chemin_fsociety()
     ps = shutil.which("pwsh") or shutil.which("powershell")
     if not script or not ps:
         if not script:
-            _ecrire("  " + C_DANGER + "fsociety.ps1 introuvable : le dossier « fsociety » doit être à côté de clearjack.py.")
+            _ecrire("  " + C_DANGER + "fsociety.ps1 introuvable : le dossier « fsociety » doit être à côté de fsociety.py.")
         else:
             _ecrire("  " + C_DANGER + "PowerShell introuvable sur ce PC.")
         _pause()
         return
     # petite transition, puis fsociety prend la main sur la fenêtre
     ui._ecrire(ui.RESET + "\x1b[2J\x1b[H")
-    msg = "connexion à fsociety..."
+    msg = "hello, friend."
     ui._ecrire("\n" * (ui._dim()[1] // 2) + " " * max((ui.largeur() - len(msg)) // 2, 0) + C_FSOC)
     for ch in msg:
         ui._ecrire(ch)
@@ -817,7 +810,7 @@ def fsociety():
     ui._ecrire(ui.RESET + "\x1b[2J\x1b[H")
     # -NoFullscreen : la fenêtre reste comme elle est (F11 marche toujours dans fsociety)
     args = [ps, "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", script, "-NoFullscreen",
-            "-Palette", THEME_CJ]
+            "-Palette", THEME]
     if _fsoc_intro_vue:
         args.append("-SkipIntro")
     try:
@@ -848,29 +841,29 @@ def _menu_items(items):
 
 def choisir_theme():
     """Les 5 thèmes, chacun écrit dans sa propre couleur. Le choix recolore tout de
-    suite ClearJack, et fsociety le prendra à son prochain lancement."""
+    suite le menu, et le multitool Network & OSINT le prendra à son prochain lancement."""
     while True:
-        _entete("THÈME · ClearJack et fsociety")
+        _entete("THÈME")
         items = []
-        for i, nom in enumerate(ORDRE_THEMES_CJ, 1):
-            th = THEMES_CJ[nom]
-            marque = "● " if nom == THEME_CJ else "  "
+        for i, nom in enumerate(ORDRE_THEMES, 1):
+            th = THEMES[nom]
+            marque = "● " if nom == THEME else "  "
             items.append((str(i), marque + th["nom"], th["desc"], ui._txt(*th["accent"]) + ui.GRAS))
         items.append(("0", "Retour", ""))
         _menu_items(items)
-        _ecrire(_centrer(C_DISCRET + "Le même thème s'applique à fsociety (menu 9).", 45))
+        _ecrire(_centrer(C_DISCRET + "Le même thème s'applique à Network & OSINT (menu 9).", 52))
         c = _demander("Ton choix")
         if c in ("0", "", "q"):
             return
-        if c.isdigit() and 1 <= int(c) <= len(ORDRE_THEMES_CJ):
-            nom = ORDRE_THEMES_CJ[int(c) - 1]
-            appliquer_theme_cj(nom)
+        if c.isdigit() and 1 <= int(c) <= len(ORDRE_THEMES):
+            nom = ORDRE_THEMES[int(c) - 1]
+            appliquer_theme(nom)
             _sauver_theme(nom)
 
 
 def menu_principal():
     while True:
-        _entete("")
+        _entete("", grand=True)
         _menu_items([("1", "Diagnostic", "ce qui prend de la place"),
                      ("2", "Nettoyage", "temporaires, corbeille, Windows"),
                      ("3", "Booster une application", "priorité pour un jeu"),
@@ -879,15 +872,15 @@ def menu_principal():
                      ("6", "Programmes au démarrage", "démarrer Windows plus vite"),
                      ("7", "Coffre", "chiffrer tes fichiers"),
                      ("8", "Outils recommandés", "meilleurs logiciels gratuits"),
-                     ("9", "fsociety", "réseau & OSINT · made by CLM", C_FSOC + ui.GRAS),
-                     ("10", "Thème", "couleurs ClearJack + fsociety"),
+                     ("9", "Network & OSINT", "33 outils · made by CLM", C_FSOC + ui.GRAS),
+                     ("10", "Thème", "5 thèmes de couleurs"),
                      ("0", "Quitter", "")])
         c = _demander("Ton choix")
         if c in ("0", "q", "exit", "quitter"):
             return
         actions = {"1": diagnostic, "2": menu_nettoyage, "3": booster, "4": materiel,
                    "5": performances, "6": opt.ecran_demarrage, "7": lambda: coffre.menu({}),
-                   "8": outils_recommandes, "9": fsociety, "fsociety": fsociety,
+                   "8": outils_recommandes, "9": reseau_osint, "osint": reseau_osint,
                    "10": choisir_theme, "theme": choisir_theme, "thème": choisir_theme}
         if c in actions:
             try:
@@ -899,26 +892,28 @@ def menu_principal():
                 _pause()
 
 
-_SLOGANS_CJ = [
+_SLOGANS = [
+    "hello, friend.",
+    "NOUS SOMMES FSOCIETY.",
+    "TON PC N'A PLUS DE SECRETS.",
     "JE VOIS TOUT CE QUI ENCOMBRE TON PC.",
-    "RIEN NE M'ÉCHAPPE. PAS MÊME TES FICHIERS TEMPORAIRES.",
-    "TON DISQUE N'A PLUS DE SECRETS.",
     "JE SURVEILLE CHAQUE OCTET.",
 ]
 
 
 def _accueil():
-    """L'œil au lancement (comme dans Black Jack). ENTRÉE → menu, ÉCHAP → quitter."""
+    """L'œil fsociety au lancement. ENTRÉE → menu, ÉCHAP → quitter."""
     t = ui._Taille()
     if not (ui.ANIMATIONS and sys.stdout.isatty() and t.columns >= 60 and t.lines >= 20):
         return True                                  # pas d'animation possible : direct au menu
-    ui.TEXTE_ENTREE = "ouvrir ClearJack"
-    return ui._accueil_oeil("ClearJack", slogans=_SLOGANS_CJ)
+    ui.TEXTE_ENTREE = "entrer dans fsociety"
+    return ui._accueil_oeil("fsociety", slogans=_SLOGANS)
 
 
 def main():
-    appliquer_theme_cj(_lire_theme())                # avant tout affichage
+    appliquer_theme(_lire_theme())                # avant tout affichage
     ui.initialiser()
+    ui._ecrire("\x1b]0;fsociety\x07")               # titre de la fenêtre
     try:
         if not _accueil():                           # ÉCHAP sur l'œil → on quitte
             return

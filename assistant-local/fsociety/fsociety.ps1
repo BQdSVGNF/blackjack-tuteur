@@ -9,7 +9,7 @@
     Options   : -SkipIntro      saute la pluie et l'intro
                 -NoFullscreen   ne passe pas en plein écran
                 -Palette nom    thème : rouge, glace, matrix, blanc, violet
-                                (sinon le thème choisi dans ClearJack, sinon rouge)
+                                (sinon le thème choisi dans le menu fsociety, sinon rouge)
 
     Les outils OSINT n'utilisent que des sources publiques. Le scanner de ports et le scanner réseau
     sont faits pour TES appareils / ton réseau (ou ceux pour lesquels tu as l'autorisation).
@@ -22,11 +22,11 @@ function Fg([int]$r, [int]$g, [int]$b) { "$ESC[38;2;${r};${g};${b}m" }
 function FgA($c) { Fg $c[0] $c[1] $c[2] }
 function BgC($c) { "$ESC[48;2;" + $c[0] + ';' + $c[1] + ';' + $c[2] + 'm' }
 
-# ── THÈMES (les mêmes que ClearJack) ──────────────────────────────────────────
+# ── THÈMES (les mêmes que le menu fsociety.py) ──────────────────────────────────────────
 # A = couleur principale, A2 = moyenne, AD = sombre, Drip = 6 teintes des coulures,
 # Rain = 5 teintes de la pluie (de la tête claire à la traîne sombre).
-# Le thème vient de -Palette, sinon du choix fait dans ClearJack
-# (%LOCALAPPDATA%\ClearJack\theme.txt), sinon rouge.
+# Le thème vient de -Palette, sinon du choix fait dans le menu fsociety.py
+# (%LOCALAPPDATA%\fsociety\theme.txt), sinon rouge.
 $Palettes = @{
     rouge = @{
         A    = @(235, 20, 45)
@@ -66,7 +66,7 @@ $Palettes = @{
 }
 $PalName = ([string]$Palette).Trim().ToLower()
 if (-not $PalName -and $env:LOCALAPPDATA) {
-    $ThemeFile = Join-Path $env:LOCALAPPDATA 'ClearJack\theme.txt'
+    $ThemeFile = Join-Path $env:LOCALAPPDATA 'fsociety\theme.txt'
     if (Test-Path -LiteralPath $ThemeFile) { try { $PalName = ([IO.File]::ReadAllText($ThemeFile)).Trim().ToLower() } catch {} }
 }
 if (-not $PalName -or -not $Palettes.ContainsKey($PalName)) { $PalName = 'rouge' }

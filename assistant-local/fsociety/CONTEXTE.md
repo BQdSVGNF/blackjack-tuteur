@@ -127,22 +127,31 @@ Une fois un masque modifié, il faut le recopier dans `$MaskSrc` ou `$MadeByArt`
 - Idées d'ajout (à valider avec l'utilisateur) : export des résultats d'un outil en .txt, historique des recherches, thème de couleurs configurable.
 - Garder les règles : sources publiques pour l'OSINT ; scanners réservés aux appareils et réseaux de l'utilisateur (avec autorisation).
 
-## 8. Intégration à ClearJack
+## 8. Le menu fsociety (Python) et l'intégration
 
-- ClearJack (`assistant-local/clearjack.py`, Python) propose fsociety dans son menu principal : **9 · fsociety**.
-- Il lance `fsociety/fsociety.ps1` (ou, à défaut, `%LOCALAPPDATA%\fsociety\fsociety.ps1`) **dans la même fenêtre** avec
-  `pwsh` (sinon `powershell`) `-NoProfile -ExecutionPolicy Bypass -File … -NoFullscreen`, puis `-SkipIntro` dès le 2e lancement.
-- Quand fsociety se ferme (`00`), ClearJack remet la console en état (couleurs, curseur, titre, tampon clavier) et réaffiche son menu.
-- Pour le lancement, le script n'a pas été modifié ; il l'a été ensuite pour les **thèmes communs** (ci-dessous).
+- **fsociety est la marque de tout l'outil.** Le menu Python (`assistant-local/fsociety.py`, ex-ClearJack, lancé par
+  `lancer_fsociety.bat`) regroupe : diagnostic, nettoyage, booster, matériel, mode performances, démarrage, coffre,
+  outils recommandés, **9 · Network & OSINT** (ce script PowerShell) et **10 · Thème**.
+- Démarrage : l'œil géant (`interface._accueil_oeil`) ; en thème rouge il est **blanc injecté de sang, iris rouge strié
+  de blanc**, avec des **glitchs rouge/blanc** pendant l'attente. Réglages : le dict `interface.OEIL`
+  (`sang`, `fibres`, `glitch`, couleurs), rempli par `appliquer_theme()` de `fsociety.py` (clé `"oeil"` du thème).
+- Logo du menu : `logo.py` dessine « fsociety » en **demi-blocs** (2 pixels par cellule) à partir de
+  `logo_fsociety.bin` (carte en niveaux de gris, bords lissés), généré par `dev/mklogo_hub.py` (Inter Black, mêmes
+  lettres bulles que `mask.txt`, espacement 12, flou 6). Lettres blanches, « f » et coulures dans la couleur du thème,
+  ombre portée. Grand logo sur le menu (place restante, 72 colonnes max), 6 lignes ailleurs, texte « f s o c i e t y »
+  si la fenêtre est trop petite.
+- Lancement du script PowerShell depuis le menu : même fenêtre, `pwsh` (sinon `powershell`)
+  `-NoProfile -ExecutionPolicy Bypass -File … -NoFullscreen -Palette <thème>`, puis `-SkipIntro` dès le 2e lancement.
+  Au retour (`00`), la console est remise en état (couleurs, curseur, titre, tampon clavier).
 
 ### Thèmes communs (rouge, glace, matrix, blanc, violet)
-- Dans fsociety : la table `$Palettes` (en haut du script) donne pour chaque thème `A` (couleur principale, ex-rouge),
+- Dans ce script : la table `$Palettes` (en haut) donne pour chaque thème `A` (couleur principale, ex-rouge),
   `A2`, `AD`, `Drip` (6 teintes des coulures) et `Rain` (5 teintes de la pluie). `$Theme.Red/Red2/RedDim/SelBg` en découlent.
   Les noms des clés `Red*` sont gardés pour ne rien toucher au reste du script.
-- Choix du thème : `-Palette nom`, sinon `%LOCALAPPDATA%\ClearJack\theme.txt`, sinon `rouge`.
+- Choix du thème : `-Palette nom`, sinon `%LOCALAPPDATA%\fsociety\theme.txt` (écrit par le menu Python), sinon `rouge`.
 - `$Theme.SelFg` : texte de la ligne sélectionnée, sombre si la couleur principale est claire (glace, matrix, blanc).
 - `$Theme.Bad` : les ✘ de `Write-Bad` restent rouges dans tous les thèmes.
-- Dans ClearJack : `THEMES_CJ` + `appliquer_theme_cj()` (recolore aussi `ui.OR/CYAN/TEXTE/DISCRET/FOND/BASE` et l'iris de l'œil),
-  menu **10 · Thème**, fichier commun écrit par `_sauver_theme()`, et `-Palette` passé à fsociety. Thème par défaut : `rouge`.
-- Pour ajouter un thème : une entrée dans `$Palettes` (fsociety) ET dans `THEMES_CJ` + `ORDRE_THEMES_CJ` (ClearJack), avec le même nom.
+- Dans `fsociety.py` : `THEMES` + `ORDRE_THEMES` + `appliquer_theme()` (recolore aussi `ui.OR/CYAN/TEXTE/DISCRET/FOND/BASE`,
+  l'iris et le style de l'œil). Thème par défaut : `rouge`.
+- Pour ajouter un thème : une entrée dans `$Palettes` (ici) ET dans `THEMES` + `ORDRE_THEMES` (fsociety.py), avec le même nom.
 - Toujours pas de PowerShell dans l'environnement de développement : vérifier avec `dev/pscheck.py`.

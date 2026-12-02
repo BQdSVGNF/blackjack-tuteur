@@ -54,15 +54,16 @@ A SAVOIR
     peuvent parfois etre lents ou limites.
   - Windows 10 (version 1803 ou plus recente) ou Windows 11.
 
-DEPUIS CLEARJACK
-  fsociety est aussi livre avec ClearJack : menu  9 - fsociety.
-  Il s'ouvre dans la meme fenetre ; 00 pour quitter fsociety = retour a ClearJack.
-  (l'intro pluie + made by CLM n'est jouee qu'au premier lancement)
+DEPUIS LE MENU fsociety (lancer_fsociety.bat, a cote de ce dossier)
+  Ce multitool est l'entree  9 - Network & OSINT  du menu fsociety
+  (nettoyage, optimisation, coffre...). Il s'ouvre dans la meme fenetre ;
+  00 pour quitter = retour au menu. L'intro (pluie + made by CLM) n'est jouee
+  qu'au premier lancement.
 
-THEMES (communs avec ClearJack)
+THEMES (communs avec le menu fsociety)
   rouge (d'origine), glace (bleu), matrix (vert), blanc, violet.
-  Le theme se choisit dans ClearJack : menu 10 - Theme. fsociety suit ce choix,
-  meme lance seul (il lit %LOCALAPPDATA%\ClearJack\theme.txt). Sans choix : rouge.
+  Le theme se choisit dans le menu fsociety : 10 - Theme. Ce multitool suit ce
+  choix, meme lance seul (il lit %LOCALAPPDATA%\fsociety\theme.txt). Sans choix : rouge.
 
 OPTIONS (si lance a la main dans PowerShell)
   .\fsociety.ps1 -SkipIntro      saute la pluie et l'intro

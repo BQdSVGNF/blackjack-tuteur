@@ -975,6 +975,18 @@ _PAUP_HAUT = (33, 36, 45)           # paupière haute (peau dans l'ombre)
 _PAUP_BAS = (46, 50, 61)            # paupière basse
 _CARONCULE = (152, 120, 122)        # coin interne rosé (très discret)
 
+# Style de l'œil, modifiable par une appli (fsociety le passe en rouge & blanc) :
+#   sang     : force des capillaires rouges sur le blanc de l'œil (0 = aucun)
+#   fibres   : part de fibres BLANCHES dans l'iris (0 = aucune)
+#   glitch   : parasites rouge/blanc pendant l'attente
+OEIL = {
+    "sclere": _SCLERE, "paup_haut": _PAUP_HAUT, "paup_bas": _PAUP_BAS,
+    "ourlet": ((95, 99, 114), (92, 97, 110)), "fond": _FOND_OEIL,
+    "sang": 0.0, "veine": (190, 18, 32), "fibres": 0.0,
+    "slogan": (212, 224, 238), "entree": (228, 234, 244), "echap": (208, 120, 120),
+    "gris": (116, 126, 140), "glitch": False, "glitch_coul": ((235, 20, 45), (245, 245, 245)),
+}
+
 
 def _oeil_geo(W, H):
     """Géométrie de l'œil GÉANT (il remplit l'écran) + lignes slogan / invite.
@@ -1019,8 +1031,13 @@ def _dessiner_oeil(grille, W, H, ouv, gx, gy, dil, f, veines=1.0, ri_scale=1.0):
 
     sin = math.sin; hypot = math.hypot; atan2 = math.atan2
     I_IN, I_OUT = _IRIS_IN, _IRIS_OUT
-    SCL, SCLO, PH, PB = _SCLERE, _SCLERE_OMBRE, _PAUP_HAUT, _PAUP_BAS
+    SCL, PH, PB = OEIL["sclere"], OEIL["paup_haut"], OEIL["paup_bas"]
+    OURH, OURB = OEIL["ourlet"]
     vein_a = 0.45 * veines
+    sang = OEIL["sang"] * (0.6 + 0.4 * veines)
+    VEINE = OEIL["veine"]
+    fibres_bl = OEIL["fibres"]
+    ep0 = 9.0 / max(Hyp, 1.0)                    # épaisseur d'un capillaire (~1 sous-pixel)
 
     def pix(xf, yp, L, nx):
         """Couleur (r,g,b) d'un sous-pixel, ou None si hors de l'œil + paupières."""
@@ -1031,11 +1048,11 @@ def _dessiner_oeil(grille, W, H, ouv, gx, gy, dil, f, veines=1.0, ri_scale=1.0):
                 e = (ad - L) / lid_ep
                 if dyc < 0:                      # paupière haute
                     if e < 0.14:
-                        return (95, 99, 114)     # ourlet clair (bord mouillé)
+                        return OURH              # ourlet clair (bord mouillé)
                     base = PH
                 else:                            # paupière basse
                     if e < 0.12:
-                        return (92, 97, 110)
+                        return OURB
                     base = PB
                 sh = 1.0 - 0.55 * e
                 return (int(base[0]*sh), int(base[1]*sh), int(base[2]*sh))
@@ -1064,6 +1081,10 @@ def _dessiner_oeil(grille, W, H, ouv, gx, gy, dil, f, veines=1.0, ri_scale=1.0):
             r = (I_IN[0] + (I_OUT[0]-I_IN[0])*t) * br
             g = (I_IN[1] + (I_OUT[1]-I_IN[1])*t) * br
             b = (I_IN[2] + (I_OUT[2]-I_IN[2])*t) * br
+            if fibres_bl > 0.0 and 0.12 < t < 0.84 and fib > 0.80:
+                m = fibres_bl * (fib - 0.80) / 0.20 * (1.0 - abs(t - 0.48) * 1.6) * shade
+                if m > 0.0:                       # fibres blanches dans l'iris rouge
+                    r += (255 - r) * m; g += (255 - g) * m; b += (255 - b) * m
             return (int(r) if r < 255 else 255,
                     int(g) if g < 255 else 255,
                     int(b) if b < 255 else 255)
@@ -1074,7 +1095,26 @@ def _dessiner_oeil(grille, W, H, ouv, gx, gy, dil, f, veines=1.0, ri_scale=1.0):
             r = (SCL[0] + 8*m) * shade; g = (SCL[1] - 46*m) * shade; b = (SCL[2] - 42*m) * shade
             return (int(r) if r < 255 else 255, int(g) if g > 0 else 0, int(b) if b > 0 else 0)
         r = SCL[0] * shade; g = SCL[1] * shade; b = SCL[2] * shade
-        if vein_a > 0.0 and anx > 0.42:          # fines veines (œil très légèrement injecté)
+        if sang > 0.0 and anx > 0.20:            # capillaires rouges (œil injecté de sang)
+            yy = dyc / Hyp
+            ep = ep0 * (0.55 + 1.1 * (anx - 0.20))   # plus épais vers les coins
+            a = 0.0
+            v1 = sin(yy * 9.0 + 2.2 * sin(nx * 7.0 + seedph) + nx * 3.0)
+            if -ep < v1 < ep and sin(nx * 5.0 + yy * 3.0 + seedph * 2.0) > -0.25:
+                a = 1.0 - (v1 if v1 > 0 else -v1) / ep
+            v2 = sin(yy * 6.5 - nx * 4.0 + 1.8 * sin(nx * 11.0 + 1.3 + seedph))
+            e2 = ep * 0.75
+            if -e2 < v2 < e2 and sin(nx * 4.0 - yy * 5.0 + 1.0 + seedph) > 0.0:
+                a2 = 0.85 * (1.0 - (v2 if v2 > 0 else -v2) / e2)
+                if a2 > a:
+                    a = a2
+            k = sang * min((anx - 0.20) / 0.50, 1.0) * a
+            if anx > 0.62:                       # rougeur diffuse dans les coins
+                k = k + sang * 0.22 * (anx - 0.62) / 0.38 * (1.0 - k)
+            if k > 0.0:
+                k = k if k < 1.0 else 1.0
+                r += (VEINE[0] - r) * k; g += (VEINE[1] - g) * k; b += (VEINE[2] - b) * k
+        if vein_a > 0.0 and anx > 0.42 and sang <= 0.0:   # fines veines (œil acier)
             vn = sin(xf * 0.42 + yp * 0.9) + 0.7 * sin(xf * 1.1 - yp * 0.5 + 1.0)
             if vn > 1.52:
                 k2 = vein_a * (anx - 0.42)
@@ -1083,7 +1123,7 @@ def _dessiner_oeil(grille, W, H, ouv, gx, gy, dil, f, veines=1.0, ri_scale=1.0):
 
     x0 = max(int(cx - Wx) - 1, 0); x1 = min(int(cx + Wx) + 2, W)
     y0 = max(int(cy - Hy) - 2, 0); y1 = min(int(cy + Hy) + 3, H)
-    txt = _txt; fond = _fond; FB = _FOND_OEIL
+    txt = _txt; fond = _fond; FB = OEIL["fond"]
     Wx_inv = 1.0 / Wx
     Lcol = [0.0] * W                             # demi-ouverture par colonne (1 calcul)
     for x in range(x0, x1):
@@ -1159,17 +1199,18 @@ def _poser_segments(grille, W, H, row, segments):
 
 def _poser_slogan(grille, W, H, texte):
     _, _, _, _, _, r_slogan, _ = _oeil_geo(W, H)
-    _poser_centre(grille, W, H, r_slogan, texte, _txt(212, 224, 238))   # argent clair
+    _poser_centre(grille, W, H, r_slogan, texte, _txt(*OEIL["slogan"]))
 
 
-TEXTE_ENTREE = "entrer dans la partie"   # ce que fait ENTRÉE sur l'œil (ClearJack le change)
+TEXTE_ENTREE = "entrer dans la partie"   # ce que fait ENTRÉE sur l'œil (fsociety le change)
 
 
 def _poser_invite(grille, W, H, allume=True):
     _, _, _, _, _, _, r_invite = _oeil_geo(W, H)
-    ent = _txt(228, 234, 244) if allume else _txt(96, 104, 116)         # blanc argenté
-    ech = _txt(208, 120, 120) if allume else _txt(112, 70, 72)          # seul accent : rose éteint
-    gris = _txt(116, 126, 140)
+    eteint = lambda c: _txt(*(int(v * 0.45) for v in c))
+    ent = _txt(*OEIL["entree"]) if allume else eteint(OEIL["entree"])
+    ech = _txt(*OEIL["echap"]) if allume else eteint(OEIL["echap"])
+    gris = _txt(*OEIL["gris"])
     _poser_segments(grille, W, H, r_invite, [
         ("[ENTRÉE]", ent), (f"  {TEXTE_ENTREE:<22}        ", gris),
         ("[ÉCHAP]", ech), ("  quitter", gris),
@@ -1391,7 +1432,7 @@ def _oeil_zoom(W, H):
     _reinit_cadre()                                  # on vient d'une phase quelconque
     cx, cy, Wx, Hy, Ri, _, _ = _oeil_geo(W, H)
     maxr = math.hypot(W / _ASP, H) + 2
-    noir = _fond(2, 3, 8)
+    noir = _fond(*OEIL["fond"])
     frames = 20
     for f in range(frames):
         p = (f + 1) / frames
@@ -1414,6 +1455,30 @@ def _oeil_zoom(W, H):
     _reinit_cadre()
 
 
+_GLITCH_CH = "░▒▓█$#/\\|<>01"
+
+
+def _glitch_oeil(grille, W, H):
+    """Parasites façon fsociety : quelques bandes de l'œil décalées + caractères
+    rouges et blancs. (Ne touche qu'à quelques lignes → le rendu reste léger.)"""
+    cx, cy, Wx, Hy, _, _, _ = _oeil_geo(W, H)
+    y0, y1 = max(int(cy - Hy), 0), min(int(cy + Hy) + 1, H)
+    if y1 - y0 < 2:
+        return
+    c1, c2 = OEIL["glitch_coul"]
+    noir = OEIL["fond"]
+    for _ in range(random.randint(2, 4)):
+        y = random.randint(y0, y1 - 1)
+        dx = random.choice((-1, 1)) * random.randint(2, max(int(Wx * 0.12), 3))
+        for yy in range(y, min(y + random.randint(1, 2), H)):
+            ligne = grille[yy]
+            grille[yy] = ligne[-dx:] + ligne[:-dx]       # rotation de dx colonnes
+        for _ in range(random.randint(4, 12)):
+            x = random.randint(max(int(cx - Wx), 0), min(int(cx + Wx), W - 1))
+            coul = c1 if random.random() < 0.6 else c2
+            grille[y][x] = (random.choice(_GLITCH_CH), _txt(*coul), _fond(*noir))
+
+
 def _oeil_attente(W, H, slogan, kb):
     """L'œil reste VIVANT mais ÉCONOME : il tient son regard immobile (rendu nul),
     et ne se redessine que lors d'un clignement, d'une saccade ou du pouls de
@@ -1421,6 +1486,7 @@ def _oeil_attente(W, H, slogan, kb):
     f = 0
     clin = [0.55, 0.12, 0.0, 0.0, 0.15, 0.55, 1.0]
     prochain_clin = random.randint(90, 180)
+    prochain_gl = random.randint(40, 80)             # premier glitch (si le style en veut)
     invite_on = True
     besoin = True                                    # redessiner ce tour ?
     while True:
@@ -1439,9 +1505,17 @@ def _oeil_attente(W, H, slogan, kb):
         on = (f // 11) % 2 == 0                       # pouls de l'invite (~1 s)
         if on != invite_on:
             invite_on = on; besoin = True
+        gl = f - prochain_gl
+        glitch = OEIL["glitch"] and 0 <= gl < 3       # 3 images de parasites
+        if OEIL["glitch"] and 0 <= gl <= 3:
+            besoin = True                             # (la 4e image efface les parasites)
+            if gl == 3:
+                prochain_gl = f + random.randint(50, 120)
         if besoin:                                    # on NE dessine QUE si quelque chose bouge
             grille = _nouvelle_grille(W, H)
             _dessiner_oeil(grille, W, H, ouv, 0.0, 0.0, 1.0, f)   # regard fixe : il te FIXE
+            if glitch:
+                _glitch_oeil(grille, W, H)
             _poser_slogan(grille, W, H, slogan)
             _poser_invite(grille, W, H, allume=invite_on)
             _ecrire(_emettre(grille))
