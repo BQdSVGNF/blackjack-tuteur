@@ -87,6 +87,36 @@ def _lire_theme():
     return nom if nom in THEMES else THEME_DEFAUT
 
 
+# Style du logo : « dollar » (en $, comme fsociety.ps1), « sang » (police qui dégouline),
+# « blocs » (demi-blocs en relief). Rangé dans logo.txt, à côté de theme.txt.
+STYLES_LOGO = [("dollar", "$ fsociety", "gros logo en caractères $"),
+               ("sang", "Sanglant", "police qui dégouline de sang"),
+               ("blocs", "Blocs", "logo plein, en relief")]
+STYLE_LOGO = "dollar"
+
+
+def _fichier_logo():
+    return os.path.join(os.path.dirname(_fichier_theme()), "logo.txt")
+
+
+def _lire_style_logo():
+    try:
+        with open(_fichier_logo(), encoding="utf-8") as f:
+            nom = f.read().strip().lower()
+    except OSError:
+        return "dollar"
+    return nom if nom in [s[0] for s in STYLES_LOGO] else "dollar"
+
+
+def _sauver_style_logo(nom):
+    try:
+        os.makedirs(os.path.dirname(_fichier_logo()), exist_ok=True)
+        with open(_fichier_logo(), "w", encoding="utf-8") as f:
+            f.write(nom)
+    except OSError:
+        pass
+
+
 def _sauver_theme(nom):
     try:
         os.makedirs(os.path.dirname(_fichier_theme()), exist_ok=True)
@@ -141,12 +171,18 @@ def _ecrire(texte=""):
 
 
 def _logo(lignes_max, largeur_pref):
-    """Le logo fsociety (demi-blocs, coulures) : [] si la fenêtre est trop petite."""
+    """Le petit logo des écrans : en caractères (police slant, comme « made by CLM »)
+    ou en blocs selon le style choisi. [] si la fenêtre est trop petite."""
     th = THEMES[THEME]
+    if STYLE_LOGO != "blocs":
+        if _largeur() - 4 < len(logo.SLANT[0]) or lignes_max < len(logo.SLANT):
+            return []
+        return [_centrer(l, len(logo.SLANT[0]))
+                for l in logo.lignes_figlet(logo.SLANT, th["accent"], th["fond"], col_f=7)]
     tc = logo.taille(_largeur() - 4, lignes_max, largeur_pref)
     if not tc:
         return []
-    return [_centrer(l, tc) for l in logo.lignes(tc, th["accent"], C_OMBRE, th["fond"])]
+    return [_centrer(l, tc) for l in logo.lignes(tc, th["accent"], C_OMBRE, th["fond"], style="blocs")]
 
 
 def _signature():
@@ -849,6 +885,7 @@ def _menu_items(items):
 def choisir_theme():
     """Les 5 thèmes, chacun écrit dans sa propre couleur. Le choix recolore tout de
     suite le menu, et le multitool Network & OSINT le prendra à son prochain lancement."""
+    global STYLE_LOGO
     while True:
         _entete("THÈME")
         items = []
@@ -856,6 +893,10 @@ def choisir_theme():
             th = THEMES[nom]
             marque = "● " if nom == THEME else "  "
             items.append((str(i), marque + th["nom"], th["desc"], ui._txt(*th["accent"]) + ui.GRAS))
+        base = len(ORDRE_THEMES)
+        for j, (cle, nom_s, desc_s) in enumerate(STYLES_LOGO, 1):
+            marque = "● " if cle == STYLE_LOGO else "  "
+            items.append((str(base + j), marque + "Logo : " + nom_s, desc_s, C_TEXTE))
         items.append(("0", "Retour", ""))
         _menu_items(items)
         _ecrire(_centrer(C_DISCRET + "Le même thème s'applique à Network & OSINT (menu 9).", 52))
@@ -866,6 +907,9 @@ def choisir_theme():
             nom = ORDRE_THEMES[int(c) - 1]
             appliquer_theme(nom)
             _sauver_theme(nom)
+        elif c.isdigit() and base < int(c) <= base + len(STYLES_LOGO):
+            STYLE_LOGO = STYLES_LOGO[int(c) - base - 1][0]
+            _sauver_style_logo(STYLE_LOGO)
 
 
 # Le menu : (numéro, titre, description, description courte pour 2 colonnes)
@@ -924,10 +968,22 @@ _LOGOS = {}                                         # logos animés déjà prép
 
 def _logo_anime(tc):
     th = THEMES[THEME]
-    cle = (tc, THEME)
+    cle = (tc, THEME, STYLE_LOGO)
     if cle not in _LOGOS:
-        _LOGOS[cle] = logo.LogoAnime(tc, th["accent"], C_OMBRE, th["fond"])
+        if STYLE_LOGO == "sang":
+            _LOGOS[cle] = logo.FigletAnime(logo.SANG, th["accent"], th["fond"], col_f=8)
+        else:
+            _LOGOS[cle] = logo.LogoAnime(tc, th["accent"], C_OMBRE, th["fond"])
     return _LOGOS[cle]
+
+
+def _cellules_logo(tc, t, entree, glitch):
+    lg = _logo_anime(tc)
+    if STYLE_LOGO == "sang":
+        return lg.cellules(t, entree, glitch)
+    if STYLE_LOGO == "dollar":
+        return lg.cellules_car(t, entree, glitch)
+    return lg.cellules(t, entree, glitch)
 
 
 def _disposition(W, H):
@@ -936,8 +992,13 @@ def _disposition(W, H):
     deux = W >= 72                                 # 2 colonnes (avec descriptions dès 112)
     boite = 2 + (6 if deux else len(_ENTREES))
     lignes_logo = H - 5 - boite                     # marge, signature, vide, boîte, vide, saisie
-    tc = logo.taille(min(W - 4, 120), lignes_logo, 120) if lignes_logo >= 4 else 0
-    haut_logo = logo._dims(tc)[2] if tc else 1
+    if STYLE_LOGO == "sang":                       # police à taille fixe (62 × 10)
+        ok = lignes_logo >= len(logo.SANG) and W - 4 >= len(logo.SANG[0])
+        tc = len(logo.SANG[0]) if ok else 0
+        haut_logo = len(logo.SANG) if ok else 1
+    else:
+        tc = logo.taille(min(W - 4, 120), lignes_logo, 120) if lignes_logo >= 4 else 0
+        haut_logo = logo._dims(tc)[2] if tc else 1
     total = 1 + haut_logo + 2 + boite + 2
     y0 = max((H - total) // 2, 0)                  # tout le bloc centré verticalement
     return {"deux": deux, "tc": tc, "y_logo": y0 + 1, "haut_logo": haut_logo,
@@ -1009,9 +1070,8 @@ def _boite_menu(grille, W, d, reveal=1.0):
 def _image_menu(W, H, d, t, entree, glitch, texte, message):
     grille = [[(" ", None, None) for _ in range(W)] for _ in range(H)]
     if d["tc"]:
-        lg = _logo_anime(d["tc"])
         x0 = (W - d["tc"]) // 2
-        for i, row in enumerate(lg.cellules(t, entree, glitch)):
+        for i, row in enumerate(_cellules_logo(d["tc"], t, entree, glitch)):
             y = d["y_logo"] + i
             if 0 <= y < H:
                 grille[y][x0:x0 + len(row)] = row
@@ -1160,7 +1220,9 @@ def _bienvenue():
 
 
 def main():
+    global STYLE_LOGO
     appliquer_theme(_lire_theme())                # avant tout affichage
+    STYLE_LOGO = _lire_style_logo()
     ui.initialiser()
     ui._ecrire("\x1b]0;fsociety\x07")               # titre de la fenêtre
     try:

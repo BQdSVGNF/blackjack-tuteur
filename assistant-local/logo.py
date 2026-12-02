@@ -195,6 +195,9 @@ class LogoAnime:
         tc, ls, H, A = self.tc, self.ls, self.H, self.cov
         acc = self.accent
         g = [[None] * tc for _ in range(H)]
+        nat = [[0] * tc for _ in range(H)]                # 1 relief, 2 halo, 3 lettre, 4 sang, 5 goutte
+        pur = [[None] * tc for _ in range(H)]             # couleur de la lettre AVANT lissage des bords
+        self.nature, self.pur = nat, pur
         p = entree
         # phases de l'entrée
         assemble = min(p / 0.30, 1.0)                      # lignes qui s'assemblent
@@ -219,6 +222,7 @@ class LogoAnime:
                 for x in range(tc):
                     if ex[x] is not None:
                         row[x] = ex[x]
+                        nat[y][x] = 1
         # 2) halo du « f »
         if p > 0.3:
             k_halo = 0.22 + 0.45 * coeur
@@ -228,6 +232,7 @@ class LogoAnime:
                     h_ = hy[x]
                     if h_ > 0.04 and g[y][x] is None:
                         g[y][x] = tuple(c * min(1.0, h_ * 1.6) * k_halo for c in acc)
+                        nat[y][x] = 2
         # 3) lettres (+ assemblage en glitch, flash, reflet, battement)
         rnd = self.rnd
         for y in range(ls):
@@ -258,10 +263,12 @@ class LogoAnime:
                     d = abs(x + y * 0.55 - s_ref)
                     if d < 3.5:
                         c = _mix(c, (255, 255, 255), (1.0 - d / 3.5) * 0.85)
+                pur[y][xx] = c
                 if a < 0.97:                                   # bord lissé
                     dessous = row[xx] if row[xx] is not None else self.fond
                     c = _mix(dessous, c, a)
                 row[xx] = c
+                nat[y][xx] = 3
         # 4) coulures (elles respirent) + gouttes qui se détachent
         if croissance > 0.0:
             dt = 0.0 if self._t_prec is None else max(0.0, min(t - self._t_prec, 0.2))
@@ -281,9 +288,11 @@ class LogoAnime:
                         if k == 0 and larg == 2:
                             col = _mix(col, (255, 255, 255), 0.18)   # reflet sur la coulure
                         g[y][x] = col
+                        nat[y][x] = 4
                     y = b + Li + 1                                   # bout arrondi, brillant
                     if Li >= 2 and y < H:
                         g[y][x] = _mix(acc, (255, 255, 255), 0.30)
+                        nat[y][x] = 4
                 # une goutte se détache parfois du bout d'une coulure pleine
                 if croissance >= 1.0 and L > c[2] * 0.9 and rnd.random() < 0.012:
                     self.gouttes.append([x0, float(self.bas[x0] + Li + 1), 0.0])
@@ -297,6 +306,7 @@ class LogoAnime:
                     for yy, kk in ((y, 0.0), (y - 1, 0.45)):
                         if 0 <= yy < H:
                             g[yy][gt[0]] = _mix(_mix(acc, (255, 255, 255), 0.2), (0, 0, 0), kk)
+                            nat[yy][gt[0]] = 5
             self.gouttes = reste
         self._t_prec = t
         return g
@@ -323,15 +333,115 @@ class LogoAnime:
         return out
 
 
+    # ------------------------------------------------------------------
+    # Rendu EN CARACTÈRES : l'intérieur des lettres en « $ » (comme le logo de
+    # fsociety.ps1), les bords en caractères choisis selon leur FORME (/ \ ( ) _ . '
+    # " o m d b p q…) pour que les courbes restent lisses.
+    def _forme(self):
+        """Le caractère de chaque case des lettres, d'après la couverture en 2×4."""
+        if getattr(self, "_glyphes", None) is not None:
+            return self._glyphes
+        w, h, pa, _ = _carte()
+        tc, ls = self.tc, self.ls
+        fin = _reduire(pa, w, h, 2 * tc, 2 * ls)          # 2 colonnes × 4 lignes par case
+        rangs = (ls + 1) // 2
+        gl = [[" "] * tc for _ in range(rangs)]
+        for r in range(rangs):
+            for x in range(tc):
+                bits = []
+                for k in range(4):
+                    yy = 4 * r + k
+                    for dx in (0, 1):
+                        bits.append(1 if yy < 2 * ls and fin[yy][2 * x + dx] >= 0.5 else 0)
+                gl[r][x] = _glyphe(bits)
+        self._glyphes = gl
+        return gl
+
+    def cellules_car(self, t, entree=1.0, glitch=False, quant=6):
+        """Le logo en CARACTÈRES (car, couleur_texte, None) pour interface._emettre."""
+        from interface import _txt
+        g = self.image(t, entree, glitch)
+        nat = self.nature
+        forme = self._forme()
+        rnd = self.rnd
+        q = lambda c: (int(c[0]) // quant * quant, int(c[1]) // quant * quant, int(c[2]) // quant * quant)
+        brouille = entree < 0.30 or glitch                  # assemblage / glitch : caractères au hasard
+        out = []
+        for r in range(0, self.H, 2):
+            row = []
+            cr = r // 2
+            for x in range(self.tc):
+                n1 = nat[r][x]
+                n2 = nat[r + 1][x] if r + 1 < self.H else 0
+                n = max(n1, n2)
+                if n == 0:
+                    row.append((" ", None, None))
+                    continue
+                src = self.pur if n == 3 else g                # lettres : couleur pure (le
+                cs = [c for c, k in ((src[r][x], n1),           # caractère dessine déjà le bord)
+                                     (src[r + 1][x] if r + 1 < self.H else None, n2))
+                      if c is not None and k == n]
+                c = cs[0] if len(cs) == 1 else _mix(cs[0], cs[1], 0.5)
+                if n == 3:                                   # lettre (couleurs vives : un
+                    c = _mix(c, (255, 255, 255) if c[1] > 90 else c, 0.25)   # caractère sombre s'efface)
+                    ch = forme[cr][x] if cr < len(forme) else "$"
+                    if ch == " " or brouille:
+                        ch = "$" if not brouille else rnd.choice(_BROUILLE)
+                    elif ch == "$" and rnd.random() < 0.004:  # la matrice « vit » : un $ scintille
+                        ch = rnd.choice(_BROUILLE)
+                        c = _mix(c, self.accent, 0.6)
+                elif n in (4, 5):                            # sang : coulures et gouttes
+                    if n1 == n and n2 == n:
+                        ch = "$" if n == 4 else ":"
+                    elif n1 == n:
+                        ch = "'"
+                    else:
+                        ch = "." if n == 5 else ","
+                else:                                        # relief / halo : rien en caractères
+                    row.append((" ", None, None))
+                    continue
+                row.append((ch, _txt(*q(c)), None))
+            out.append(row)
+        return out
+
+
+# Les formes 2×4 (lignes de haut en bas, colonne gauche puis droite) des caractères
+_FORMES = {      # que des symboles : des lettres se liraient comme du texte parasite
+    "$": "11111111", '"': "11000000", "`": "10000000", "'": "01000000",
+    ".": "00000010", ",": "00000001", "_": "00000011", "-": "00001100", "=": "00111100",
+    "[": "10101010", "]": "01010101", "(": "01101001", ")": "10010110",
+    "/": "01011010", "\\": "10100101",
+}
+_FORMES_BITS = [(ch, [int(b) for b in bits]) for ch, bits in _FORMES.items()]
+_BROUILLE = "$#%&@0123456789ABCDEF<>/\\|*+=?"
+_MEMO_GLYPHE = {}
+
+
+def _glyphe(bits):
+    n = sum(bits)
+    if n == 0:
+        return " "
+    if n >= 5:                                     # case presque pleine : « $ »
+        return "$"
+    if n == 1:                                     # un seul point : on l'oublie (moins de bruit)
+        return " "
+    cle = tuple(bits)
+    if cle not in _MEMO_GLYPHE:
+        _MEMO_GLYPHE[cle] = min(_FORMES_BITS, key=lambda f: sum(a != b for a, b in zip(f[1], bits)))[0]
+    return _MEMO_GLYPHE[cle]
+
+
 _CACHE = {}
 
 
-def lignes(tc, accent, sombre, fond, graine=7):
-    """Le logo FIXE (au repos) en lignes de texte ANSI, larges de tc colonnes."""
-    cle = (tc, accent, sombre, fond, graine)
+def lignes(tc, accent, sombre, fond, graine=7, style="car"):
+    """Le logo FIXE (au repos) en lignes de texte ANSI, larges de tc colonnes.
+    style : « car » (en caractères) ou « blocs » (demi-blocs pleins)."""
+    cle = (tc, accent, sombre, fond, graine, style)
     if cle not in _CACHE:
         lg = LogoAnime(tc, accent, sombre, fond, graine)
-        cells = lg.cellules(1.3, 1.0)
+        lg.rnd = random.Random(3)
+        cells = lg.cellules_car(1.3, 1.0) if style == "car" else lg.cellules(1.3, 1.0)
         out = []
         for row in cells:
             buf = []
@@ -339,7 +449,129 @@ def lignes(tc, accent, sombre, fond, graine=7):
                 if ch == " ":
                     buf.append(f"\x1b[48;2;{fond[0]};{fond[1]};{fond[2]}m ")
                 else:
-                    buf.append(fg + bg + ch)
+                    buf.append(fg + (bg or f"\x1b[48;2;{fond[0]};{fond[1]};{fond[2]}m") + ch)
+            out.append("".join(buf) + "\x1b[0m")
+        _CACHE[cle] = out
+    return _CACHE[cle]
+
+
+# =====================================================================
+#  Polices EN CARACTÈRES (figlet, tracés pré-calculés : rien à installer)
+# =====================================================================
+# « bloody » : les lettres dégoulinent de sang (█ ▓ ▒ ░) — 62 × 10
+SANG = [
+    '  █████▒ ██████  ▒█████   ▄████▄   ██▓▓█████▄▄▄█████▓▓██   ██▓',
+    '▓██   ▒▒██    ▒ ▒██▒  ██▒▒██▀ ▀█  ▓██▒▓█   ▀▓  ██▒ ▓▒ ▒██  ██▒',
+    '▒████ ░░ ▓██▄   ▒██░  ██▒▒▓█    ▄ ▒██▒▒███  ▒ ▓██░ ▒░  ▒██ ██░',
+    '░▓█▒  ░  ▒   ██▒▒██   ██░▒▓▓▄ ▄██▒░██░▒▓█  ▄░ ▓██▓ ░   ░ ▐██▓░',
+    '░▒█░   ▒██████▒▒░ ████▓▒░▒ ▓███▀ ░░██░░▒████▒ ▒██▒ ░   ░ ██▒▓░',
+    ' ▒ ░   ▒ ▒▓▒ ▒ ░░ ▒░▒░▒░ ░ ░▒ ▒  ░░▓  ░░ ▒░ ░ ▒ ░░      ██▒▒▒ ',
+    ' ░     ░ ░▒  ░ ░  ░ ▒ ▒░   ░  ▒    ▒ ░ ░ ░  ░   ░     ▓██ ░▒░ ',
+    ' ░ ░   ░  ░  ░  ░ ░ ░ ▒  ░         ▒ ░   ░    ░       ▒ ▒ ░░  ',
+    '             ░      ░ ░  ░ ░       ░     ░  ░         ░ ░     ',
+    '                         ░                            ░ ░     ',
+]
+# « slant » : la même famille que « made by CLM » — 40 × 6
+SLANT = [
+    '    ____                _      __       ',
+    '   / __/________  _____(_)__  / /___  __',
+    '  / /_/ ___/ __ \\/ ___/ / _ \\/ __/ / / /',
+    ' / __(__  ) /_/ / /__/ /  __/ /_/ /_/ / ',
+    '/_/ /____/\\____/\\___/_/\\___/\\__/\\__, /  ',
+    '                               /____/   ',
+]
+
+_POIDS = {"█": 1.0, "▄": 1.0, "▀": 1.0, "▐": 1.0, "▌": 1.0, "▓": 0.78, "▒": 0.55, "░": 0.32}
+_ORDRE_SANG = "░▒▓█"
+
+
+class FigletAnime:
+    """Un logo en police figlet, coloré et animé : le haut des lettres blanc, le sang
+    qui coule en rouge, le « f » rouge ; entrée en décodage, reflet, battement du
+    « f », glitch, et le sang qui « coule » (les ░▒▓ bougent doucement)."""
+
+    def __init__(self, art, accent, fond, col_f=7, graine=11, fondu=True):
+        self.art = art
+        self.fondu = fondu                               # blanc → rouge vers le bas (police sang)
+        self.L, self.W = len(art), max(len(l) for l in art)
+        self.accent, self.fond, self.col_f = accent, fond, col_f
+        self.rnd = random.Random(graine)
+        rnd = random.Random(graine + 2)
+        self.delai = [[rnd.random() * 0.55 for _ in range(self.W)] for _ in range(self.L)]
+        # le sang qui coule : chaque case de ░▒▓ a sa phase
+        self.phase = [[rnd.random() * 6.28 for _ in range(self.W)] for _ in range(self.L)]
+
+    def _couleur(self, ch, x, y):
+        v = y / max(self.L - 1, 1)
+        poids = _POIDS.get(ch, 1.0)
+        if x < self.col_f:                               # le « f »
+            c = _mix(_mix(self.accent, (255, 255, 255), 0.15), _mix(self.accent, (0, 0, 0), 0.4), v)
+        elif not self.fondu:                             # lettres blanches (slant)
+            c = _mix((250, 250, 252), (200, 202, 210), v * 0.6)
+        else:                                            # blanc en haut → sang en bas
+            k = max(0.0, min((v - 0.25) / 0.55, 1.0))
+            if poids < 0.9:
+                k = max(k, 0.55 + 0.45 * (1 - poids))
+            c = _mix((246, 246, 250), self.accent, k)
+        return tuple(ch_ * (0.45 + 0.55 * poids) for ch_ in c)
+
+    def cellules(self, t, entree=1.0, glitch=False, quant=6):
+        from interface import _txt
+        rnd = self.rnd
+        q = lambda c: (int(c[0]) // quant * quant, int(c[1]) // quant * quant, int(c[2]) // quant * quant)
+        flash = max(0.0, 1.0 - abs(entree - 0.66) / 0.07) if entree < 0.75 else 0.0
+        cyc = t % 3.6
+        coeur = max(0.0, 1.0 - abs(cyc - 0.10) / 0.10) + 0.7 * max(0.0, 1.0 - abs(cyc - 0.36) / 0.10)
+        if entree < 1.0:
+            s_ref = -10 + (self.W + 24) * ((entree - 0.70) / 0.30) if entree >= 0.70 else None
+        else:
+            cr = t % 7.0
+            s_ref = -10 + (self.W + 24) * (cr / 0.8) if cr < 0.8 else None
+        out = []
+        for y, ligne in enumerate(self.art):
+            dec = rnd.randint(-3, 3) if (glitch and rnd.random() < 0.3) else 0
+            row = [(" ", None, None)] * self.W
+            for x, ch in enumerate(ligne):
+                if ch == " ":
+                    continue
+                xx = x + dec
+                if not (0 <= xx < self.W):
+                    continue
+                apparu = entree >= 1.0 or entree * 1.0 >= self.delai[y][x]
+                if not apparu:
+                    continue
+                c = self._couleur(ch, x, y)
+                aff = ch
+                if entree < 1.0 and entree < self.delai[y][x] + 0.10:   # en cours de décodage
+                    aff = rnd.choice(_BROUILLE)
+                    c = self.accent if rnd.random() < 0.5 else (255, 255, 255)
+                elif ch in _ORDRE_SANG[:3] and math.sin(self.phase[y][x] + t * 1.3) > 0.93:
+                    i = _ORDRE_SANG.index(ch)                # le sang « coule »
+                    aff = _ORDRE_SANG[min(i + 1, 3)]
+                if x < self.col_f and coeur > 0.0:
+                    c = _mix(c, _mix(self.accent, (255, 255, 255), 0.3), coeur * 0.5)
+                if flash > 0.0:
+                    c = _mix(c, (255, 255, 255), flash * 0.8)
+                if s_ref is not None:
+                    d = abs(x + y * 0.8 - s_ref)
+                    if d < 3.0:
+                        c = _mix(c, (255, 255, 255), (1.0 - d / 3.0) * 0.8)
+                row[xx] = (aff, _txt(*q(c)), None)
+            out.append(row)
+        return out
+
+
+def lignes_figlet(art, accent, fond, col_f=7, fondu=False):
+    """Un logo figlet FIXE en lignes ANSI."""
+    cle = ("fig", tuple(art), accent, fond, col_f, fondu)
+    if cle not in _CACHE:
+        fa = FigletAnime(art, accent, fond, col_f, fondu=fondu)
+        cells = fa.cellules(1.3, 1.0)
+        out = []
+        for row in cells:
+            buf = []
+            for ch, fg, _ in row:
+                buf.append(f"\x1b[48;2;{fond[0]};{fond[1]};{fond[2]}m" + ((fg + ch) if ch != " " else " "))
             out.append("".join(buf) + "\x1b[0m")
         _CACHE[cle] = out
     return _CACHE[cle]

@@ -151,6 +151,12 @@ Une fois un masque modifié, il faut le recopier dans `$MaskSrc` ou `$MadeByArt`
   Animation : entrée (`DUREE_ENTREE` = 2,6 s : lignes qui s'assemblent en glitch → flash blanc → reflet qui balaie →
   le sang se met à couler), puis au repos : coulures qui respirent, **gouttes qui se détachent et tombent**,
   battement du « f » (toutes les 3,6 s), reflet toutes les 7 s, glitch rare.
+- **Style du logo** (écran Thème, 6/7/8 ; rangé dans `%LOCALAPPDATA%\fsociety\logo.txt`) :
+  `dollar` (défaut) = le gros logo **en caractères** : intérieur en `$` (comme ce script), bords choisis par leur
+  forme en 2×4 parmi des symboles (`/ \ ( ) [ ] _ - = " ' , .`, jamais de lettres), couleurs du relief sans lissage
+  (`LogoAnime.cellules_car`) ; `sang` = police figlet **bloody** pré-calculée (`logo.SANG`, 62×10, blanc → rouge vers le
+  bas, le sang « coule », `FigletAnime`) ; `blocs` = demi-blocs en relief. En-tête des autres écrans : police **slant**
+  (`logo.SLANT`, comme « made by CLM »), lettres blanches et « f » rouge (sauf style `blocs`).
 - **Menu principal animé** (`_choix_anime` dans fsociety.py) : écran fixe, rendu différentiel (`ui._emettre`),
   saisie non bloquante (`ui._Clavier.evenements`) dessinée par nous ; le logo prend la place libre (≈100 colonnes en
   120×30) et le menu passe sur **2 colonnes** (avec descriptions dès 112 colonnes, titres seuls dès 72).
