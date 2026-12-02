@@ -120,6 +120,16 @@ Une fois un masque modifié, il faut le recopier dans `$MaskSrc` ou `$MadeByArt`
 - v3 : « made by » et logo réduits, F11 et redimensionnement sans bug, 33 outils Network/OSINT complets, chiffrement AES-256, chiffrements classiques.
 - Correctif v3 : 8 apostrophes typographiques remplacées. **Le prochain lancement sur le PC de l'utilisateur doit confirmer que le script démarre.**
 
+## 9. Outil 34 : Recon complète (OSINT)
+
+- `Invoke-ReconComplete` (dans fsociety.ps1, panneau OSINT, menu 9 > outil 34) : sur UN domaine/site, enchaîne
+  automatiquement DNS (A/AAAA/MX/NS/TXT via Resolve-Doh), géoloc de l'IP (ipwho.is), RDAP (âge + registrar + DNSSEC),
+  certificat HTTPS, note des en-têtes de sécurité, sous-domaines (crt.sh, 20 affichés) et archives Wayback.
+- Chaque bloc est en try/catch (un service en panne n'arrête pas le reste). Réutilise les helpers existants
+  (Resolve-Doh, Get-Json, Get-Web, Get-CleanHost, Write-KV/Title/Good/Bad/Note, Show-Busy, Clear-Progress).
+- **Cadré sites/entreprises** (infos publiques), pas de recherche de personnes. Non exécutable sous Linux :
+  vérifié avec `dev/pscheck.py` seulement, jamais lancé pour de vrai.
+
 ## 7. Prochaines étapes possibles
 
 - Attendre le retour du premier vrai lancement de la v3 corrigée et traiter les erreurs éventuelles (demander une capture avec le numéro de ligne).

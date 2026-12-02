@@ -830,7 +830,7 @@ def _apres_fsociety():
 def reseau_osint():
     """Lance le multitool PowerShell DANS la même fenêtre. « 00 » → retour ici."""
     global _fsoc_intro_vue
-    _entete("NETWORK & OSINT · 33 outils · made by CLM")
+    _entete("NETWORK & OSINT · 34 outils · made by CLM")
     if _windows_seulement():
         return
     script = _chemin_fsociety()
@@ -995,7 +995,7 @@ _ENTREES = [
     ("6", "Programmes au démarrage", "démarrer Windows plus vite", "Windows plus rapide"),
     ("7", "Coffre", "chiffrer tes fichiers", "chiffrer tes fichiers"),
     ("8", "Outils recommandés", "meilleurs logiciels gratuits", "logiciels gratuits"),
-    ("9", "Network & OSINT", "33 outils · made by CLM", "33 outils · by CLM"),
+    ("9", "Network & OSINT", "34 outils · made by CLM", "34 outils · by CLM"),
     ("10", "Thème", "5 thèmes de couleurs", "5 thèmes de couleurs"),
     ("11", "Optimiseur (mode jeu)", "fermer les applis, services", "applis + services"),
     ("0", "Quitter", "", ""),

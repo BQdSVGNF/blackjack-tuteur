@@ -560,6 +560,7 @@ $Panels = @(
         (T '31' 'Crypter / Decrypter'  'Chiffre et déchiffre textes et fichiers en AES-256'          { Invoke-Crypter })
         (T '32' 'Classic Ciphers'      'César, ROT13, Vigenère, Atbash (+ force brute César)'        { Invoke-ClassicCipher })
         (T '33' 'Archive Tool'         'Compresse un fichier/dossier en .zip ou extrait un .zip'     { Invoke-ArchiveTool })
+        (T '34' 'Recon complète'      'TOUT sur un site : DNS, certificat, hébergeur, sous-domaines, archives' { Invoke-ReconComplete })
     ) }
 )
 $Modules = @($Panels[0].Items) + @($Panels[1].Items)
@@ -1975,6 +1976,141 @@ function Invoke-ClassicCipher {
     Write-KV 'Résultat' $res
     try { Set-Clipboard -Value $res; Write-Note 'copié dans le presse-papiers.' } catch {}
     Write-Note 'chiffrements historiques : amusants pour les énigmes / CTF, mais pas sûrs. Pour protéger des données : outil 31.'
+}
+
+function Invoke-ReconComplete {
+    Write-Note 'Reconnaissance d''un SITE / DOMAINE (infos publiques : DNS, certificat, hebergeur, archives).'
+    Write-Note 'A utiliser sur un site ou une entreprise, pas pour pister une personne.'
+    $d = Get-CleanHost (Read-Input 'Nom de domaine (ex : exemple.fr) :'); if (-not $d) { return }
+    $ip = $null
+
+    Write-Title ('Cible : ' + $d)
+
+    # --- DNS ---
+    try {
+        foreach ($t in 'A', 'AAAA', 'MX', 'NS', 'TXT') {
+            Show-Busy "DNS $t"
+            $vals = Resolve-Doh $d $t
+            Clear-Progress
+            $i = 0
+            foreach ($v in $vals) {
+                if ($i -ge 4) { Write-KV $t ('... (+' + ($vals.Count - 4) + ')'); break }
+                if ($v.Length -gt 90) { $v = $v.Substring(0, 87) + '...' }
+                Write-KV $t $v; $i++
+                if ($t -eq 'A' -and -not $ip) { $ip = $v }
+            }
+        }
+    } catch { Clear-Progress; Write-Bad 'DNS' 'resolution impossible' }
+
+    # --- Hebergeur / geolocalisation de l'IP ---
+    if ($ip) {
+        Write-Title 'Hebergeur (geolocalisation de l''IP)'
+        try { Show-Busy 'ipwho.is'; $info = Get-Json ('https://ipwho.is/' + $ip); Clear-Progress
+            if ($info.success) {
+                Write-KV 'IP principale' $ip
+                Write-KV 'Pays / ville' "$($info.country) / $($info.city)"
+                if ($info.connection) { Write-KV 'Hebergeur' $info.connection.isp; Write-KV 'ASN' ("AS$($info.connection.asn)") }
+            }
+        } catch { Clear-Progress; Write-Bad 'Hebergeur' 'indisponible' }
+    }
+
+    # --- WHOIS / age du domaine (RDAP) ---
+    Write-Title 'Enregistrement du domaine (RDAP)'
+    try {
+        Show-Busy 'rdap.org'
+        $j = Get-Json ('https://rdap.org/domain/' + $d) 20000
+        Clear-Progress
+        $reg = $null
+        foreach ($e in @($j.events)) {
+            if (-not $e) { continue }
+            $dt = [datetime]$e.eventDate
+            if ($e.eventAction -eq 'registration') { $reg = $dt; Write-KV 'Cree le' $dt.ToString('dd/MM/yyyy') }
+            elseif ($e.eventAction -eq 'expiration') { Write-KV 'Expire le' $dt.ToString('dd/MM/yyyy') }
+        }
+        if ($reg) {
+            $age = (Get-Date) - $reg
+            Write-KV 'Age' ('{0} ans' -f [int][Math]::Floor($age.TotalDays / 365.25))
+            if ($age.TotalDays -lt 180) { Write-Bad 'Attention' 'domaine tres recent (frequent sur les sites d''arnaque)' }
+        }
+        foreach ($en in @($j.entities)) {
+            if ($en -and @($en.roles) -contains 'registrar') {
+                $fn = @($en.vcardArray[1]) | Where-Object { $_[0] -eq 'fn' } | Select-Object -First 1
+                if ($fn) { Write-KV 'Registrar' $fn[3] }
+            }
+        }
+        if ($j.secureDNS) { if ($j.secureDNS.delegationSigned) { Write-Good 'DNSSEC' 'active' } else { Write-KV 'DNSSEC' 'non' } }
+    } catch { Clear-Progress; Write-Bad 'RDAP' 'domaine introuvable ou registre sans RDAP' }
+
+    # --- Certificat HTTPS ---
+    Write-Title 'Certificat HTTPS'
+    try {
+        $tcp = New-Object System.Net.Sockets.TcpClient($d, 443)
+        $script:ReconSsl = 'None'
+        $cb = [System.Net.Security.RemoteCertificateValidationCallback] { param($s, $cert, $chain, $err) $script:ReconSsl = $err; return $true }
+        $ssl = New-Object System.Net.Security.SslStream($tcp.GetStream(), $false, $cb)
+        $ssl.AuthenticateAsClient($d)
+        $cert = New-Object System.Security.Cryptography.X509Certificates.X509Certificate2($ssl.RemoteCertificate)
+        $days = [int]($cert.NotAfter - (Get-Date)).TotalDays
+        Write-KV 'Emetteur' $cert.Issuer
+        Write-KV 'Expire le' ("$($cert.NotAfter.ToString('dd/MM/yyyy'))   ($days jours restants)")
+        Write-KV 'Protocole' $ssl.SslProtocol
+        if ("$($script:ReconSsl)" -eq 'None') { Write-Good 'Statut' 'certificat valide' } else { Write-Bad 'Statut' "probleme : $($script:ReconSsl)" }
+        $ssl.Dispose(); $tcp.Close()
+    } catch { Write-Bad 'Certificat' 'pas de HTTPS ou connexion refusee' }
+
+    # --- En-tetes de securite HTTP ---
+    Write-Title 'En-tetes de securite HTTP'
+    try {
+        Show-Busy 'requete HTTPS'
+        $r = Get-Web ('https://' + $d)
+        Clear-Progress
+        if ($r.Code) {
+            $score = 0
+            foreach ($h in 'Strict-Transport-Security', 'Content-Security-Policy', 'X-Frame-Options', 'X-Content-Type-Options', 'Referrer-Policy', 'Permissions-Policy') {
+                if ($r.Headers[$h]) { $score++ }
+            }
+            $grade = @('F', 'E', 'D', 'C', 'B', 'A', 'A+')[$score]
+            Write-KV 'Statut HTTP' $r.Code
+            if ($score -ge 4) { Write-Good 'Note securite' "$grade   ($score/6 en-tetes)" } else { Write-Bad 'Note securite' "$grade   ($score/6 en-tetes)" }
+            if ($r.Headers['Server']) { Write-KV 'Serveur' ([string]$r.Headers['Server']) }
+        } else { Write-Bad 'HTTP' 'pas de reponse' }
+    } catch { Clear-Progress; Write-Bad 'HTTP' 'indisponible' }
+
+    # --- Sous-domaines (Certificate Transparency) ---
+    Write-Title 'Sous-domaines connus (certificats publics)'
+    try {
+        Show-Busy 'crt.sh (jusqu''a 30 s)'
+        $r = Get-Web ('https://crt.sh/?q=%25.' + [Uri]::EscapeDataString($d) + '&output=json') -Timeout 45000
+        Clear-Progress
+        if ($r.Code -eq 200) {
+            $set = New-Object 'System.Collections.Generic.SortedSet[string]'
+            foreach ($m in [regex]::Matches($r.Body, '"name_value":"([^"]*)"')) {
+                foreach ($n in ($m.Groups[1].Value -split '\\n')) {
+                    $n = $n.Trim().ToLower() -replace '^\*\.', ''
+                    if ($n -and ($n -eq $d -or $n.EndsWith('.' + $d))) { [void]$set.Add($n) }
+                }
+            }
+            Write-KV 'Sous-domaines' "$($set.Count) trouve(s)"
+            $shown = 0
+            foreach ($n in $set) { if ($shown -ge 20) { Out-Line ('   ' + $Theme.Dark + '   ... (' + ($set.Count - 20) + ' de plus ; outil 23 pour la liste complete)'); break }; Out-Line ('   ' + $Theme.Red + '> ' + $Theme.White + $n); $shown++ }
+        } else { Write-Bad 'crt.sh' 'ne repond pas' }
+    } catch { Clear-Progress; Write-Bad 'Sous-domaines' 'indisponible' }
+
+    # --- Archives (Wayback) ---
+    Write-Title 'Archives (Wayback Machine)'
+    try {
+        $e = [Uri]::EscapeDataString($d)
+        foreach ($lim in @(@('1', 'Premiere capture'), @('-1', 'Derniere capture'))) {
+            Show-Busy 'web.archive.org'
+            $r = Get-Web ("https://web.archive.org/cdx/search/cdx?url=$e&output=json&limit=$($lim[0])&fl=timestamp,original") -Timeout 30000
+            Clear-Progress
+            $m = [regex]::Match($r.Body, '\["(\d{14})","([^"]+)"\]')
+            if ($m.Success) { Write-KV $lim[1] ([datetime]::ParseExact($m.Groups[1].Value, 'yyyyMMddHHmmss', $null).ToString('dd/MM/yyyy')) }
+        }
+    } catch { Clear-Progress; Write-Bad 'Wayback' 'indisponible' }
+
+    Out-Line ''
+    Write-Note 'Sources publiques uniquement. Pour le detail d''un point, utilise l''outil dedie (22, 23, 24, 11...).'
 }
 
 function Invoke-ArchiveTool {

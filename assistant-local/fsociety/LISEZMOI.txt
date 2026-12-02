@@ -25,7 +25,7 @@ UTILISATION
   Echap                : annuler une saisie / quitter le menu
   00                   : quitter
 
-LES 33 OUTILS
+LES 34 OUTILS
   NETWORK  01 Ip Port Scanner     02 Ip Pinger          03 Traceroute
            04 Dns Lookup          05 Reverse Dns        06 Mac Lookup
            07 Ssl Checker         08 Proxy Checker      09 Network Scanner
@@ -38,6 +38,7 @@ LES 33 OUTILS
            26 Password Generator     27 Hash Identifier       28 Hash Tool
            29 File Hasher            30 Text Encoder/Decoder  31 Crypter / Decrypter
            32 Classic Ciphers        33 Archive Tool
+           34 Recon complete (tout sur un site : DNS, certificat, hebergeur, archives)
 
   31 Crypter / Decrypter : AES-256 + HMAC-SHA256, cle derivee du mot de passe
      (PBKDF2-SHA256, 200 000 tours). Fichiers chiffres = extension .fsoc.
