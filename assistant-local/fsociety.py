@@ -43,6 +43,8 @@ THEMES = {
                "titre": (255, 95, 110), "texte": (232, 232, 232), "discret": (130, 130, 130),
                "cadre": (170, 10, 30), "num": (235, 20, 45), "accent": (235, 20, 45),
                "ombre": (90, 6, 18), "fond": (0, 0, 0), "iris": ((255, 58, 70), (60, 0, 8)),
+               # la pluie rouge et blanche de fsociety.ps1 (tête blanche → traînée sombre)
+               "pluie": ((255, 255, 255), (255, 120, 130), (235, 20, 45), (150, 10, 28), (70, 5, 14)),
                # l'œil fsociety : blanc injecté de sang, iris rouge strié de blanc
                "oeil": {"sclere": (236, 234, 234), "paup_haut": (16, 6, 8), "paup_bas": (26, 10, 12),
                         "ourlet": ((128, 34, 44), (116, 30, 40)), "sang": 1.0, "veine": (200, 14, 30),
@@ -111,8 +113,12 @@ def appliquer_theme(nom):
     ui.FOND = ui._fond(*th["fond"])
     ui.BASE = ui.RESET + ui.FOND + ui.TEXTE
     ui._IRIS_IN, ui._IRIS_OUT = th["iris"]
-    oeil = dict(_OEIL_DEFAUT, fond=th["fond"], echap=th["accent"], fibres=0.35, glitch=True,
-                glitch_coul=(th["accent"], (245, 245, 245)))
+    acc = th["accent"]
+    noircir = lambda c, k: tuple(int(v * k) for v in c)
+    pluie = th.get("pluie") or ((255, 255, 255), tuple(int(v + (255 - v) * 0.45) for v in acc), acc,
+                                noircir(acc, 0.6), noircir(acc, 0.28))
+    oeil = dict(_OEIL_DEFAUT, fond=th["fond"], echap=acc, fibres=0.35, glitch=True,
+                glitch_coul=(acc, (245, 245, 245)), pluie=pluie, signature=acc)
     oeil.update(th.get("oeil", {}))
     ui.OEIL.clear()
     ui.OEIL.update(oeil)
@@ -892,6 +898,16 @@ def menu_principal():
                 _pause()
 
 
+# « made by CLM » en police slant (le même que dans fsociety.ps1)
+MADE_BY = [
+    '                        __        __             ________    __  ___',
+    '   ____ ___  ____ _____/ /__     / /_  __  __   / ____/ /   /  |/  /',
+    '  / __ `__ \\/ __ `/ __  / _ \\   / __ \\/ / / /  / /   / /   / /|_/ / ',
+    ' / / / / / / /_/ / /_/ /  __/  / /_/ / /_/ /  / /___/ /___/ /  / /  ',
+    '/_/ /_/ /_/\\__,_/\\__,_/\\___/  /_.___/\\__, /   \\____/_____/_/  /_/   ',
+    '                                    /____/                          ',
+]
+
 _SLOGANS = [
     "hello, friend.",
     "NOUS SOMMES FSOCIETY.",
@@ -902,12 +918,31 @@ _SLOGANS = [
 
 
 def _accueil():
-    """L'œil fsociety au lancement. ENTRÉE → menu, ÉCHAP → quitter."""
+    """Le lancement, dans le style de fsociety.ps1 : la pluie rouge et blanche,
+    « made by CLM » qui se dessine dans la pluie puis fond en gouttes, et les gouttes
+    qui PEIGNENT l'œil. ENTRÉE → plongée dans la pupille → « BIENVENUE SUR » → menu.
+    ÉCHAP → quitter."""
     t = ui._Taille()
     if not (ui.ANIMATIONS and sys.stdout.isatty() and t.columns >= 60 and t.lines >= 20):
         return True                                  # pas d'animation possible : direct au menu
     ui.TEXTE_ENTREE = "entrer dans fsociety"
-    return ui._accueil_oeil("fsociety", slogans=_SLOGANS)
+    if not ui._accueil_oeil("fsociety", slogans=_SLOGANS, pluie=True, signature=MADE_BY):
+        return False
+    _bienvenue()
+    return True
+
+
+def _bienvenue():
+    """« B I E N V E N U E   S U R » tapé au centre, comme dans fsociety.ps1."""
+    mot = "B I E N V E N U E   S U R"
+    W, H = ui._dim()
+    ui._ecrire(ui.BASE + "\x1b[?25l\x1b[2J" + "\x1b[%d;%dH" % (max(H // 2, 1), max((W - len(mot)) // 2 + 1, 1))
+               + C_DISCRET)
+    for ch in mot:
+        ui._ecrire(ch)
+        time.sleep(0.045)
+    time.sleep(0.6)
+    ui._ecrire(ui.BASE + "\x1b[2J\x1b[H\x1b[?25h")
 
 
 def main():

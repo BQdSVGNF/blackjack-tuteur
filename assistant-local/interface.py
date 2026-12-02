@@ -985,6 +985,9 @@ OEIL = {
     "sang": 0.0, "veine": (190, 18, 32), "fibres": 0.0,
     "slogan": (212, 224, 238), "entree": (228, 234, 244), "echap": (208, 120, 120),
     "gris": (116, 126, 140), "glitch": False, "glitch_coul": ((235, 20, 45), (245, 245, 245)),
+    # pluie (de la tête de goutte à la fin de la traînée) et « made by » de l'intro pluie
+    "pluie": ((255, 255, 255), (200, 210, 225), (140, 150, 168), (80, 88, 102), (40, 44, 54)),
+    "signature": (212, 224, 238),
 }
 
 
@@ -1382,6 +1385,7 @@ def _oeil_revele(W, H, slogan, kb):
         p = (f + 1) / frames
         grille = _nouvelle_grille(W, H)
         _dessiner_oeil(grille, W, H, 1.0, 0.0, 0.0, 1.0 + 0.05 * math.sin(f * 0.3), 900 + f)
+        _ambiance(grille, W, H)
         n = int(len(slogan) * p)
         aff = "".join(slogan[i] if i < n else random.choice(_GARB) for i in range(len(slogan)))
         _poser_slogan(grille, W, H, aff)
@@ -1417,6 +1421,7 @@ def _oeil_frisson(W, H, slogan, kb):
         jit = random.uniform(-0.7, 0.7) if (0.20 < t < 0.50) else 0.0   # tremblement
         grille = _nouvelle_grille(W, H)
         _dessiner_oeil(grille, W, H, ouv, jit, 0.0, dil, 1500 + f, veines=veg, ri_scale=ri)
+        _ambiance(grille, W, H)
         _poser_slogan(grille, W, H, slogan)
         _poser_invite(grille, W, H, allume=True)
         _ecrire(_emettre(grille))
@@ -1479,6 +1484,238 @@ def _glitch_oeil(grille, W, H):
             grille[y][x] = (random.choice(_GLITCH_CH), _txt(*coul), _fond(*noir))
 
 
+class _Pluie:
+    """Pluie « matrix » : une goutte allume sa cellule (tête blanche), puis la cellule
+    s'éteint peu à peu (rose → rouge → sombre) : de vraies traînées. Les couleurs
+    sont quantifiées en 5 niveaux → peu de cellules changent d'une image à l'autre."""
+    CARS = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ$#@%&*+=<>?/\\|"
+
+    def __init__(self, W, H, densite=2.0, eclat=1.0, vitesse=(0.45, 1.15)):
+        self.W, self.H = W, H
+        self.lum = [0.0] * (W * H)
+        self.car = [" "] * (W * H)
+        self.gouttes = []
+        self.vitesse = vitesse
+        self.relance = 1.0                       # proba de relancer une goutte arrivée en bas
+        self.filtre = None                       # colonne → proba de relance (fin de pluie)
+        self.eclat(eclat)
+        for x in range(W):
+            n = int(densite) + (1 if random.random() < densite - int(densite) else 0)
+            for _ in range(n):
+                self.gouttes.append([x, -random.uniform(0, H * 1.4), random.uniform(*vitesse)])
+
+    def eclat(self, k):
+        """Luminosité de toute la pluie (1 = normale) : la tête reste nette."""
+        self._k = round(k, 2)
+        cols = OEIL["pluie"]
+        self.niv = [_txt(*(int(v * (k if i else max(k, 0.7))) for v in c)) for i, c in enumerate(cols)]
+
+    def goutte(self, x, y, v=None):
+        self.gouttes.append([x, float(y), v or random.uniform(*self.vitesse)])
+
+    def pas(self):
+        """Fait tomber les gouttes ; renvoie les cellules touchées par une tête."""
+        W, H, lum, car = self.W, self.H, self.lum, self.car
+        for i in range(W * H):
+            l = lum[i]
+            if l > 0.0:
+                l *= 0.84
+                lum[i] = l if l > 0.05 else 0.0
+        tetes = []
+        garde = []
+        CARS = self.CARS
+        for g in self.gouttes:
+            x = g[0]
+            y0 = math.floor(g[1]); g[1] += g[2]; y1 = math.floor(g[1])
+            for y in range(max(y0 + 1, 0), min(y1, H - 1) + 1):   # cases franchies
+                i = y * W + x
+                lum[i] = 1.0
+                car[i] = random.choice(CARS)
+                tetes.append((y, x))
+            if g[1] < H + 1:
+                garde.append(g)
+            else:
+                p = self.relance if self.filtre is None else self.filtre(x)
+                if random.random() < p:
+                    g[1] = -random.uniform(0, H * 0.6); g[2] = random.uniform(*self.vitesse)
+                    garde.append(g)
+        self.gouttes = garde
+        for _ in range(W * H // 90):             # scintillement : la pluie « vit »
+            i = random.randrange(W * H)
+            if lum[i] > 0.1:
+                car[i] = random.choice(CARS)
+        return tetes
+
+    def niveau(self, i):
+        l = self.lum[i]
+        if l <= 0.0:
+            return -1
+        return 0 if l > 0.97 else 1 if l > 0.74 else 2 if l > 0.46 else 3 if l > 0.22 else 4
+
+    def poser(self, grille, libre=None, tetes_seules=None):
+        """Dessine la pluie dans la grille. libre(y, x) → False : case réservée
+        (sauf pour la tête de goutte si tetes_seules(y, x) est vrai)."""
+        W, H, niv, car = self.W, self.H, self.niv, self.car
+        for y in range(min(H, len(grille))):
+            row = grille[y]
+            base = y * W
+            for x in range(min(W, len(row))):
+                n = self.niveau(base + x)
+                if n < 0:
+                    continue
+                if libre is not None and not libre(y, x):
+                    if not (n == 0 and tetes_seules is not None and tetes_seules(y, x)):
+                        continue
+                    dessous = row[x][2]              # la goutte glisse SUR l'œil (pas de trou)
+                    row[x] = (car[base + x], niv[0], dessous)
+                    continue
+                row[x] = (car[base + x], niv[n], None)
+
+
+_pluie_ambiante = None                              # pluie légère derrière l'œil (fsociety)
+
+
+def _ambiance(grille, W, H):
+    """Ajoute la pluie d'ambiance dans les cases vides (jamais sur l'œil ni le texte)."""
+    p = _pluie_ambiante
+    if p is None:
+        return
+    if p.W != W or p.H != H:                     # fenêtre redimensionnée : on repart
+        p.__init__(W, H, **_AMBIANCE)
+    p.pas()
+    _, _, _, _, _, r_slogan, r_invite = _oeil_geo(W, H)
+    vide = (" ", None, None)
+    p.poser(grille, libre=lambda y, x: grille[y][x] == vide and y not in (r_slogan, r_invite))
+
+
+def _intro_pluie(W, H, kb, signature=None):
+    """La pluie tombe ; « made by … » se dessine DANS la pluie puis fond en gouttes ;
+    enfin les gouttes RÉVÈLENT l'œil (la pluie le peint) et la pluie s'arrête autour.
+    Renvoie une touche ('enter', 'esc', 'taille') ou None à la fin."""
+    p = _Pluie(W, H, densite=2.0)
+    vide = (" ", None, None)
+    oeil = _nouvelle_grille(W, H)
+    _dessiner_oeil(oeil, W, H, 1.0, 0.0, 0.0, 1.0, 0)
+    cible_oeil = {(y, x): oeil[y][x] for y in range(H) for x in range(W) if oeil[y][x] != vide}
+    cols_oeil = {x for (_, x) in cible_oeil}
+    sig = {}
+    if signature and W >= max(len(l) for l in signature) + 4 and H >= len(signature) + 6:
+        r0 = (H - len(signature)) // 2 - 1
+        c0 = (W - max(len(l) for l in signature)) // 2
+        coul = _txt(*OEIL["signature"])
+        for i, l in enumerate(signature):
+            for j, ch in enumerate(l):
+                if ch != " ":
+                    sig[(r0 + i, c0 + j)] = (ch, coul, None)
+    # minutage (secondes)
+    t_sig = 1.1
+    t_tient = t_sig + 1.7 if sig else t_sig
+    t_fond = t_tient + 0.7 if sig else t_sig
+    t_oeil = t_fond + 0.7 if sig else t_sig
+    t_fin = t_oeil + 2.7
+    fonte = {c: t_fond + random.uniform(0.0, 0.6) for c in sig}       # quand chaque trait fond
+    vu = {}                                     # cellules révélées → ce qu'on y montre
+    vague = nettoye = False
+    flash_c = [_txt(*OEIL["pluie"][0]), _txt(*(int(v * 0.45) for v in OEIL["signature"]))]
+    t0 = time.time()
+    f = 0
+    while True:
+        t = time.time() - t0
+        if t >= t_fin + 0.5:
+            return None
+        if sig:                                     # la pluie s'efface derrière « made by »
+            if t_sig <= t < t_fond:
+                a = min((t - t_sig) / 0.8, 1.0)
+                p.relance = 1.0 - 0.8 * a
+                k = 1.0 - 0.62 * a
+            elif t_fond <= t < t_oeil + 0.4:
+                a = min((t - t_fond) / (t_oeil + 0.4 - t_fond), 1.0)
+                p.relance = 0.2 + 0.8 * a
+                k = 0.38 + 0.62 * a
+            else:
+                k = 1.0
+            if abs(k - p._k) >= 0.04:
+                p.eclat(k)
+        tetes = p.pas()
+        # --- « made by » : révélé par les gouttes, il clignote, puis fond en gouttes
+        if sig and t_sig <= t < t_fond:
+            for c in tetes:
+                if c in sig:
+                    vu[c] = sig[c]
+            if t > t_tient - 0.45:                  # ce qui manque se décode d'un coup
+                for c in sig:
+                    if c not in vu and random.random() < 0.35:
+                        vu[c] = sig[c]
+            if t >= t_tient:                        # clignement blanc / sombre (comme la vidéo)
+                k = int((t - t_tient) / 0.07)
+                coul = flash_c[k % 2] if k < 6 else sig[next(iter(sig))][1]
+                for c in sig:
+                    if c in vu:
+                        vu[c] = (sig[c][0], coul, None)
+        elif sig and t_fond <= t < t_oeil:
+            for c, tf in fonte.items():
+                if c in vu and t >= tf:
+                    del vu[c]
+                    p.goutte(c[1], c[0], random.uniform(0.7, 1.3))   # le trait devient une goutte
+        # --- l'œil : chaque tête de goutte qui passe dessus le dévoile
+        if t >= t_oeil and not vague:               # une vague de gouttes balaie l'œil
+            vague = True
+            for x in cols_oeil:
+                for _ in range(2):
+                    p.goutte(x, -random.uniform(0.0, 8.0), random.uniform(0.9, 1.6))
+        if t >= t_oeil:
+            if sig and not nettoye:                 # restes de « made by » : une seule fois
+                nettoye = True
+                for c in sig:
+                    vu.pop(c, None)
+            u = (t - t_oeil) / (t_fin - t_oeil)
+            for c in tetes:
+                if c in cible_oeil:
+                    vu[c] = cible_oeil[c]
+            if u > 0.62:                            # le reste se dévoile vite (« décodage »)
+                prob = 0.10 + 0.6 * (u - 0.62) / 0.38
+                for c, cell in cible_oeil.items():
+                    if c not in vu and random.random() < prob:
+                        vu[c] = cell
+            fin_dehors = max(0.0, 1.0 - u / 0.55)   # la pluie s'arrête hors de l'œil
+            p.filtre = (lambda x, a=fin_dehors: 1.0 if (x in cols_oeil and u < 0.75) else a)
+            if t >= t_fin:
+                vu = dict(cible_oeil)
+                p.filtre = lambda x: 0.0
+        # --- image
+        grille = _nouvelle_grille(W, H)
+        for (y, x), cell in vu.items():
+            grille[y][x] = cell
+        tetes_set = set(tetes)
+        p.poser(grille, libre=lambda y, x: (y, x) not in vu,
+                tetes_seules=lambda y, x: (y, x) in tetes_set)
+        k = kb.get()                                # touche OU fenêtre redimensionnée :
+        if k:                                       # on vérifie AVANT d'envoyer l'image
+            return k
+        _ecrire(_emettre(grille))
+        f += 1
+        reste = 0.04 - ((time.time() - t0) - t)
+        if reste > 0:
+            time.sleep(reste)
+
+
+def _oeil_reveil(W, H, kb):
+    """L'œil vient d'être peint par la pluie : il se réveille (un clignement lent)."""
+    cles = [(0.0, 1.0), (0.25, 0.08), (0.45, 0.0), (0.7, 0.55), (1.0, 1.0)]
+    frames = 18
+    for i in range(frames):
+        t = i / (frames - 1)
+        grille = _nouvelle_grille(W, H)
+        _dessiner_oeil(grille, W, H, _interp(t, cles), 0.0, 0.0, 1.0, 700 + i)
+        _ambiance(grille, W, H)
+        k = kb.get()
+        if k:
+            return k
+        _ecrire(_emettre(grille))
+        time.sleep(0.035)
+    return None
+
+
 def _oeil_attente(W, H, slogan, kb):
     """L'œil reste VIVANT mais ÉCONOME : il tient son regard immobile (rendu nul),
     et ne se redessine que lors d'un clignement, d'une saccade ou du pouls de
@@ -1489,13 +1726,19 @@ def _oeil_attente(W, H, slogan, kb):
     prochain_gl = random.randint(40, 80)             # premier glitch (si le style en veut)
     invite_on = True
     besoin = True                                    # redessiner ce tour ?
+    cache = {}                                       # œil déjà calculé (par ouverture)
     while True:
         Wn, Hn = _taille_oeil()                      # la fenêtre a-t-elle changé de taille ?
         if (Wn, Hn) != (W, H):                       # oui → on se ré-adapte (pas de bouillie)
             W, H = Wn, Hn
             _ecrire(BASE + "\x1b[2J\x1b[H")
             _reinit_cadre()
+            cache.clear()
+            if _pluie_ambiante is not None:
+                _pluie_ambiante.__init__(W, H, **_AMBIANCE)
             besoin = True
+        if _pluie_ambiante is not None:
+            besoin = True                            # la pluie bouge à chaque image
         ouv = 1.0
         bf = f - prochain_clin
         if 0 <= bf < len(clin):                      # clignement en cours
@@ -1512,8 +1755,12 @@ def _oeil_attente(W, H, slogan, kb):
             if gl == 3:
                 prochain_gl = f + random.randint(50, 120)
         if besoin:                                    # on NE dessine QUE si quelque chose bouge
-            grille = _nouvelle_grille(W, H)
-            _dessiner_oeil(grille, W, H, ouv, 0.0, 0.0, 1.0, f)   # regard fixe : il te FIXE
+            if ouv not in cache:
+                g0 = _nouvelle_grille(W, H)
+                _dessiner_oeil(g0, W, H, ouv, 0.0, 0.0, 1.0, f)   # regard fixe : il te FIXE
+                cache[ouv] = g0
+            grille = [row[:] for row in cache[ouv]]
+            _ambiance(grille, W, H)
             if glitch:
                 _glitch_oeil(grille, W, H)
             _poser_slogan(grille, W, H, slogan)
@@ -1547,12 +1794,16 @@ class _GardeTaille:
         return self.kb.get()
 
 
-def _accueil_oeil(modele, slogans=None):
+_AMBIANCE = {"densite": 0.32, "eclat": 0.55, "vitesse": (0.35, 0.8)}
+
+
+def _accueil_oeil(modele, slogans=None, pluie=False, signature=None):
     """Lève le rideau : l'œil géant s'ouvre → slogan →
     frisson (iris minuscule) → attente. ENTRÉE plonge dans la pupille (menu),
     ÉCHAP quitte. True = entrer, False = quitter."""
-    global _intro_offset, _intro_voffset, _oeil_seed
+    global _intro_offset, _intro_voffset, _oeil_seed, _pluie_ambiante
     _intro_offset = _intro_voffset = 0
+    _pluie_ambiante = None
     _reinit_cadre()                                  # premier cadre = plein écran
     W, H = _taille_oeil()
     slogan = random.choice(slogans or _SLOGANS)
@@ -1561,8 +1812,12 @@ def _accueil_oeil(modele, slogans=None):
     try:
         with _Clavier() as kb:
             garde = _GardeTaille(kb, (W, H))
-            phases = (
-                lambda: _oeil_ouverture(W, H, garde),        # l'œil géant s'ouvre
+            debut = ((lambda: _intro_pluie(W, H, garde, signature),   # la pluie peint l'œil
+                      lambda: _oeil_reveil(W, H, garde)) if pluie
+                     else (lambda: _oeil_ouverture(W, H, garde),))      # l'œil géant s'ouvre
+            if pluie:
+                _pluie_ambiante = _Pluie(W, H, **_AMBIANCE)
+            phases = debut + (
                 lambda: _oeil_revele(W, H, slogan, garde),   # slogan + invite
                 lambda: _oeil_frisson(W, H, slogan, garde),  # l'iris devient minuscule
             )
@@ -1580,9 +1835,11 @@ def _accueil_oeil(modele, slogans=None):
             if r == "esc":
                 return False
             W, H = _taille_oeil()                    # la taille du moment (elle a pu changer)
+            _pluie_ambiante = None                   # plus de pluie pendant la plongée
             _oeil_zoom(W, H)                         # plongée dans la pupille
             return True
     finally:
+        _pluie_ambiante = None
         _montrer_curseur()
 
 

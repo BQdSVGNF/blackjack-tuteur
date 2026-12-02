@@ -132,9 +132,18 @@ Une fois un masque modifié, il faut le recopier dans `$MaskSrc` ou `$MadeByArt`
 - **fsociety est la marque de tout l'outil.** Le menu Python (`assistant-local/fsociety.py`, ex-ClearJack, lancé par
   `lancer_fsociety.bat`) regroupe : diagnostic, nettoyage, booster, matériel, mode performances, démarrage, coffre,
   outils recommandés, **9 · Network & OSINT** (ce script PowerShell) et **10 · Thème**.
-- Démarrage : l'œil géant (`interface._accueil_oeil`) ; en thème rouge il est **blanc injecté de sang, iris rouge strié
-  de blanc**, avec des **glitchs rouge/blanc** pendant l'attente. Réglages : le dict `interface.OEIL`
-  (`sang`, `fibres`, `glitch`, couleurs), rempli par `appliquer_theme()` de `fsociety.py` (clé `"oeil"` du thème).
+- Démarrage (dans le style de l'intro de ce script) : `interface._accueil_oeil(..., pluie=True, signature=MADE_BY)`.
+  1. **Pluie** rouge et blanche (`interface._Pluie` : chaque goutte allume sa case, la case s'éteint en 5 niveaux
+     tête blanche → rose → rouge → sombre ; couleurs = `OEIL["pluie"]`, celles de `$Palettes.rouge.Rain`).
+  2. **« made by CLM »** (le même art slant, `MADE_BY` dans fsociety.py) se dessine là où passent les gouttes,
+     la pluie pâlit derrière, il clignote blanc/sombre, puis **fond en gouttes**.
+  3. Une vague de gouttes **peint l'œil** : chaque tête de goutte qui passe sur une case la dévoile, le reste se
+     « décode », et la pluie s'arrête autour de l'œil (`_intro_pluie`). L'œil se réveille (un clignement, `_oeil_reveil`).
+  4. Slogan décodé, frisson de l'iris, attente avec une **pluie légère** derrière l'œil (`_ambiance`, l'œil est mis en
+     cache) et des glitchs rouge/blanc. ENTRÉE → plongée dans la pupille → « B I E N V E N U E   S U R » tapé → menu.
+  En thème rouge l'œil est **blanc injecté de sang, iris rouge strié de blanc**. Réglages : le dict `interface.OEIL`
+  (`sang`, `fibres`, `glitch`, `pluie`, `signature`, couleurs), rempli par `appliquer_theme()` de fsociety.py.
+  Coût mesuré : 2 à 6 ms de calcul par image à 25 i/s, ~0,7 Mo/s en 120×30 (comme la pluie de ce script).
 - Logo du menu : `logo.py` dessine « fsociety » en **demi-blocs** (2 pixels par cellule) à partir de
   `logo_fsociety.bin` (carte en niveaux de gris, bords lissés), généré par `dev/mklogo_hub.py` (Inter Black, mêmes
   lettres bulles que `mask.txt`, espacement 12, flou 6). Lettres blanches, « f » et coulures dans la couleur du thème,
