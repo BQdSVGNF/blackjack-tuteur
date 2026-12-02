@@ -144,11 +144,18 @@ Une fois un masque modifié, il faut le recopier dans `$MaskSrc` ou `$MadeByArt`
   En thème rouge l'œil est **blanc injecté de sang, iris rouge strié de blanc**. Réglages : le dict `interface.OEIL`
   (`sang`, `fibres`, `glitch`, `pluie`, `signature`, couleurs), rempli par `appliquer_theme()` de fsociety.py.
   Coût mesuré : 2 à 6 ms de calcul par image à 25 i/s, ~0,7 Mo/s en 120×30 (comme la pluie de ce script).
-- Logo du menu : `logo.py` dessine « fsociety » en **demi-blocs** (2 pixels par cellule) à partir de
-  `logo_fsociety.bin` (carte en niveaux de gris, bords lissés), généré par `dev/mklogo_hub.py` (Inter Black, mêmes
-  lettres bulles que `mask.txt`, espacement 12, flou 6). Lettres blanches, « f » et coulures dans la couleur du thème,
-  ombre portée. Grand logo sur le menu (place restante, 72 colonnes max), 6 lignes ailleurs, texte « f s o c i e t y »
-  si la fenêtre est trop petite.
+- Logo : `logo.py` dessine « fsociety » en **demi-blocs** (2 pixels par cellule) à partir de `logo_fsociety.bin`
+  (carte en niveaux de gris, bords lissés, générée par `dev/mklogo_hub.py` : Inter Black, mêmes lettres bulles que
+  `mask.txt`, espacement 12, flou 6). `logo.LogoAnime` précalcule : **éclairage en relief** (pente du masque flouté,
+  lumière en haut à gauche, reflet brillant), **extrusion 3D** sombre vers le bas à droite, **halo** du « f ».
+  Animation : entrée (`DUREE_ENTREE` = 2,6 s : lignes qui s'assemblent en glitch → flash blanc → reflet qui balaie →
+  le sang se met à couler), puis au repos : coulures qui respirent, **gouttes qui se détachent et tombent**,
+  battement du « f » (toutes les 3,6 s), reflet toutes les 7 s, glitch rare.
+- **Menu principal animé** (`_choix_anime` dans fsociety.py) : écran fixe, rendu différentiel (`ui._emettre`),
+  saisie non bloquante (`ui._Clavier.evenements`) dessinée par nous ; le logo prend la place libre (≈100 colonnes en
+  120×30) et le menu passe sur **2 colonnes** (avec descriptions dès 112 colonnes, titres seuls dès 72).
+  1re fois : animation d'entrée complète ; au retour d'un écran : seul le cadre se redessine. Repli : `_menu_statique`.
+  Les autres écrans gardent un petit logo fixe (6 lignes, `logo.lignes`).
 - Lancement du script PowerShell depuis le menu : même fenêtre, `pwsh` (sinon `powershell`)
   `-NoProfile -ExecutionPolicy Bypass -File … -NoFullscreen -Palette <thème>`, puis `-SkipIntro` dès le 2e lancement.
   Au retour (`00`), la console est remise en état (couleurs, curseur, titre, tampon clavier).

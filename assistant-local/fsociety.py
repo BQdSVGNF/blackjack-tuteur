@@ -13,6 +13,7 @@ Principes :
 import csv
 import io
 import os
+import random
 import shutil
 import subprocess
 import sys
@@ -867,35 +868,248 @@ def choisir_theme():
             _sauver_theme(nom)
 
 
-def menu_principal():
+# Le menu : (numéro, titre, description, description courte pour 2 colonnes)
+_ENTREES = [
+    ("1", "Diagnostic", "ce qui prend de la place", "ce qui prend la place"),
+    ("2", "Nettoyage", "temporaires, corbeille, Windows", "temporaires, corbeille"),
+    ("3", "Booster une application", "priorité pour un jeu", "priorité pour un jeu"),
+    ("4", "État du matériel", "processeur, mémoire, GPU", "CPU, mémoire, GPU"),
+    ("5", "Mode performances", "plan d'alimentation", "plan d'alimentation"),
+    ("6", "Programmes au démarrage", "démarrer Windows plus vite", "Windows plus rapide"),
+    ("7", "Coffre", "chiffrer tes fichiers", "chiffrer tes fichiers"),
+    ("8", "Outils recommandés", "meilleurs logiciels gratuits", "logiciels gratuits"),
+    ("9", "Network & OSINT", "33 outils · made by CLM", "33 outils · by CLM"),
+    ("10", "Thème", "5 thèmes de couleurs", "5 thèmes de couleurs"),
+    ("0", "Quitter", "", ""),
+]
+
+
+def _actions():
+    return {"1": diagnostic, "2": menu_nettoyage, "3": booster, "4": materiel,
+            "5": performances, "6": opt.ecran_demarrage, "7": lambda: coffre.menu({}),
+            "8": outils_recommandes, "9": reseau_osint, "osint": reseau_osint,
+            "10": choisir_theme, "theme": choisir_theme, "thème": choisir_theme}
+
+
+def _lancer(c):
+    """Exécute un choix du menu. Renvoie False pour quitter."""
+    c = c.strip().lower()
+    if c in ("0", "q", "exit", "quitter"):
+        return False
+    action = _actions().get(c)
+    if action:
+        try:
+            action()
+        except KeyboardInterrupt:
+            pass
+        except Exception as e:
+            _ecrire("  " + C_DANGER + f"Erreur : {e}")
+            _pause()
+    return True
+
+
+def _menu_statique():
+    """Repli (pas de clavier « brut », sortie redirigée…) : le menu classique."""
     while True:
         _entete("", grand=True)
-        _menu_items([("1", "Diagnostic", "ce qui prend de la place"),
-                     ("2", "Nettoyage", "temporaires, corbeille, Windows"),
-                     ("3", "Booster une application", "priorité pour un jeu"),
-                     ("4", "État du matériel", "processeur, mémoire, GPU"),
-                     ("5", "Mode performances", "plan d'alimentation"),
-                     ("6", "Programmes au démarrage", "démarrer Windows plus vite"),
-                     ("7", "Coffre", "chiffrer tes fichiers"),
-                     ("8", "Outils recommandés", "meilleurs logiciels gratuits"),
-                     ("9", "Network & OSINT", "33 outils · made by CLM", C_FSOC + ui.GRAS),
-                     ("10", "Thème", "5 thèmes de couleurs"),
-                     ("0", "Quitter", "")])
-        c = _demander("Ton choix")
-        if c in ("0", "q", "exit", "quitter"):
+        _menu_items([(n, t, d) + ((C_FSOC + ui.GRAS,) if n == "9" else ()) for n, t, d, _ in _ENTREES])
+        if not _lancer(_demander("Ton choix")):
             return
-        actions = {"1": diagnostic, "2": menu_nettoyage, "3": booster, "4": materiel,
-                   "5": performances, "6": opt.ecran_demarrage, "7": lambda: coffre.menu({}),
-                   "8": outils_recommandes, "9": reseau_osint, "osint": reseau_osint,
-                   "10": choisir_theme, "theme": choisir_theme, "thème": choisir_theme}
-        if c in actions:
-            try:
-                actions[c]()
-            except KeyboardInterrupt:
-                pass
-            except Exception as e:
-                _ecrire("  " + C_DANGER + f"Erreur : {e}")
-                _pause()
+
+
+# ---------- Le menu ANIMÉ : gros logo vivant + menu, sur l'écran fixe ----------
+
+_LOGOS = {}                                         # logos animés déjà préparés
+
+
+def _logo_anime(tc):
+    th = THEMES[THEME]
+    cle = (tc, THEME)
+    if cle not in _LOGOS:
+        _LOGOS[cle] = logo.LogoAnime(tc, th["accent"], C_OMBRE, th["fond"])
+    return _LOGOS[cle]
+
+
+def _disposition(W, H):
+    """Où tout se place : le logo le plus GROS possible, le menu sur 2 colonnes si
+    la fenêtre est assez large (ça libère de la hauteur pour le logo)."""
+    deux = W >= 72                                 # 2 colonnes (avec descriptions dès 112)
+    boite = 2 + (6 if deux else len(_ENTREES))
+    lignes_logo = H - 5 - boite                     # marge, signature, vide, boîte, vide, saisie
+    tc = logo.taille(min(W - 4, 120), lignes_logo, 120) if lignes_logo >= 4 else 0
+    haut_logo = logo._dims(tc)[2] if tc else 1
+    total = 1 + haut_logo + 2 + boite + 2
+    y0 = max((H - total) // 2, 0)                  # tout le bloc centré verticalement
+    return {"deux": deux, "tc": tc, "y_logo": y0 + 1, "haut_logo": haut_logo,
+            "y_sig": y0 + 1 + haut_logo, "y_boite": y0 + 3 + haut_logo, "boite": boite,
+            "y_saisie": min(y0 + 4 + haut_logo + boite, H - 1)}
+
+
+def _poser(grille, y, x, texte, fg, bg=None):
+    if not (0 <= y < len(grille)):
+        return
+    row = grille[y]
+    for i, ch in enumerate(texte):
+        if 0 <= x + i < len(row):
+            row[x + i] = (ch, fg, bg)
+
+
+def _boite_menu(grille, W, d, reveal=1.0):
+    """Le cadre du menu (1 ou 2 colonnes). reveal < 1 : il se dessine ligne à ligne."""
+    y0 = d["y_boite"]
+    if d["deux"]:
+        avec_desc = W >= 112
+        colw = 52 if avec_desc else 29
+        larg = 2 * colw + 7
+        gauche, droite = _ENTREES[:6], _ENTREES[6:]
+        lignes = [(gauche[i] if i < len(gauche) else None, droite[i] if i < len(droite) else None)
+                  for i in range(6)]
+    else:
+        larg = min(70, W - 4)
+        lignes = [(e, None) for e in _ENTREES]
+    x0 = max((W - larg) // 2, 0)
+    n_vis = int(round((len(lignes) + 2) * reveal))
+    if n_vis <= 0:
+        return
+    _poser(grille, y0, x0, "╭" + "─" * (larg - 2) + "╮", C_CADRE)
+
+    def entree(x, e, w, courte):
+        num, titre, desc, dcourte = e
+        if courte is None:                           # 2 colonnes étroites : titres seuls
+            desc = dcourte = ""
+        tete = f"{num:>3}  "
+        _poser(grille, y, x, tete, C_NUM + ui.GRAS)
+        coul = (C_FSOC + ui.GRAS) if num == "9" else C_TEXTE
+        _poser(grille, y, x + len(tete), titre[:23], coul)
+        reste = w - len(tete) - 24
+        _poser(grille, y, x + len(tete) + 24, (dcourte if courte else desc)[:max(reste, 0)], C_DISCRET)
+
+    for i, (a, b) in enumerate(lignes):
+        if i + 1 >= n_vis:
+            break
+        y = y0 + 1 + i
+        _poser(grille, y, x0, "│", C_CADRE)
+        _poser(grille, y, x0 + larg - 1, "│", C_CADRE)
+        if d["deux"]:
+            if a:
+                entree(x0 + 2, a, colw, True if avec_desc else None)
+            _poser(grille, y, x0 + 3 + colw, "│", C_CADRE)
+            if b:
+                entree(x0 + 5 + colw, b, colw, True if avec_desc else None)
+        else:
+            entree(x0 + 1, a, larg - 3, False)
+    if n_vis >= len(lignes) + 2:
+        bas = "╰" + "─" * (larg - 2) + "╯"
+        if d["deux"]:
+            bas = "╰" + "─" * (colw + 2) + "┴" + "─" * (larg - colw - 5) + "╯"
+            _poser(grille, y0, x0 + 3 + colw, "┬", C_CADRE)
+        _poser(grille, y0 + len(lignes) + 1, x0, bas, C_CADRE)
+
+
+def _image_menu(W, H, d, t, entree, glitch, texte, message):
+    grille = [[(" ", None, None) for _ in range(W)] for _ in range(H)]
+    if d["tc"]:
+        lg = _logo_anime(d["tc"])
+        x0 = (W - d["tc"]) // 2
+        for i, row in enumerate(lg.cellules(t, entree, glitch)):
+            y = d["y_logo"] + i
+            if 0 <= y < H:
+                grille[y][x0:x0 + len(row)] = row
+                grille[y] = grille[y][:W]
+    else:
+        _poser(grille, d["y_logo"], (W - 15) // 2, "f", C_FSOC + ui.GRAS)
+        _poser(grille, d["y_logo"], (W - 15) // 2 + 1, " s o c i e t y", C_TEXTE)
+    # signature (elle se tape pendant l'entrée)
+    sig_a, sig_b = "nettoyer · optimiser · protéger · réseau  ─  ", "made by CLM"
+    n = len(sig_a) + len(sig_b)
+    k = n if entree >= 1.0 else int(n * max(0.0, (entree - 0.55) / 0.25))
+    xs = (W - n) // 2
+    _poser(grille, d["y_sig"], xs, sig_a[:k], C_DISCRET)
+    if k > len(sig_a):
+        _poser(grille, d["y_sig"], xs + len(sig_a), sig_b[:k - len(sig_a)], C_FSOC + ui.GRAS)
+    # le menu se dessine à la fin de l'entrée
+    _boite_menu(grille, W, d, 1.0 if entree >= 1.0 else max(0.0, (entree - 0.72) / 0.28))
+    # la saisie (on dessine nous-mêmes ce qu'on tape : il reste toujours visible)
+    if entree >= 0.9:
+        y = d["y_saisie"]
+        invite = "  fsociety ▸ "
+        _poser(grille, y, 0, invite, C_FSOC + ui.GRAS)
+        place = max(W - len(invite) - 2, 1)
+        vis = texte[-place:]
+        _poser(grille, y, len(invite), vis, C_TEXTE)
+        if int(t * 2) % 2 == 0:
+            _poser(grille, y, len(invite) + len(vis), "█", C_TEXTE)
+        if message:                                  # à droite de la saisie
+            xm = len(invite) + len(vis) + 3
+            _poser(grille, y, xm, message[:max(W - xm - 1, 0)], C_ALERTE)
+    return grille
+
+
+def _choix_anime(premiere):
+    """Affiche le menu animé et lit le choix (non bloquant). Renvoie le texte validé,
+    ou None si l'animation est impossible ici (→ menu classique)."""
+    if not (sys.stdout.isatty() and ui.ANIMATIONS):
+        return None
+    with ui._Clavier() as kb:
+        if not kb.ok:
+            return None
+        crt = ui.CRT
+        ui.CRT = False                               # pas de lignes de balayage sur le menu
+        ui._ecran_alternatif(True)
+        ui._cacher_curseur()
+        try:
+            taille = None
+            t0 = time.time()
+            duree = logo.DUREE_ENTREE if premiere else 0.9
+            texte, message, t_msg = "", "", 0.0
+            prochain_gl, fin_gl = 9.0 + random.random() * 4, 0.0
+            while True:
+                if ui._dim() != taille:              # 1re image, ou fenêtre redimensionnée
+                    taille = ui._dim()
+                    W, H = max(taille[0] - 1, 20), max(taille[1] - 1, 8)
+                    d = _disposition(W, H)
+                    ui._ecrire(ui.BASE + "\x1b[2J\x1b[H")
+                    ui._reinit_cadre()
+                t = time.time() - t0
+                entree = 1.0 if premiere is None else min(t / duree, 1.0)
+                if not premiere and entree < 1.0:
+                    entree = 0.72 + 0.28 * entree     # retour au menu : juste le cadre qui se dessine
+                if t >= prochain_gl:
+                    fin_gl, prochain_gl = t + 0.16, t + 8.0 + random.random() * 6
+                if message and t - t_msg > 2.5:
+                    message = ""
+                grille = _image_menu(W, H, d, t, entree, t < fin_gl, texte, message)
+                ui._ecrire(ui._emettre(grille))
+                for ev in kb.evenements():
+                    quoi = ev[0]
+                    if quoi == "enter":
+                        choix = texte.strip()
+                        if choix.lower() in _actions() or choix.lower() in ("0", "q", "exit", "quitter"):
+                            return choix
+                        if choix:
+                            message, t_msg = f"« {choix} » : choix inconnu (tape un numéro du menu)", t
+                        texte = ""
+                    elif quoi == "ctrl-c":
+                        raise KeyboardInterrupt
+                    elif quoi == "back":
+                        texte = texte[:-1]
+                    elif quoi == "char" and ev[1].isprintable() and len(texte) < 30:
+                        texte += ev[1]
+                time.sleep(0.07)
+        finally:
+            ui.CRT = crt
+            ui._montrer_curseur()
+
+
+def menu_principal():
+    premiere = True
+    while True:
+        c = _choix_anime(premiere)
+        premiere = False
+        if c is None:                                # animation impossible : menu classique
+            return _menu_statique()
+        if not _lancer(c):
+            return
 
 
 # « made by CLM » en police slant (le même que dans fsociety.ps1)
