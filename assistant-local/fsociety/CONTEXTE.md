@@ -141,6 +141,11 @@ Une fois un masque modifié, il faut le recopier dans `$MaskSrc` ou `$MadeByArt`
      « décode », et la pluie s'arrête autour de l'œil (`_intro_pluie`). L'œil se réveille (un clignement, `_oeil_reveil`).
   4. Slogan décodé, frisson de l'iris, attente avec une **pluie légère** derrière l'œil (`_ambiance`, l'œil est mis en
      cache) et des glitchs rouge/blanc. ENTRÉE → plongée dans la pupille → « B I E N V E N U E   S U R » tapé → menu.
+  L'œil (v2, `interface._dessiner_oeil`) : tampon de sous-pixels, **bords lissés** (pupille, limbe, paupières),
+  iris détaillé (fibres sur 2 couches, collerette en zigzag, cryptes, sillons, anneau limbique, éclairé par en bas),
+  **reflet de fenêtre** avec sa croisée + reflet secondaire + liseré lumineux, globe ombré en sphère, ombre de la
+  paupière, larme brillante, paupières avec **pli** et **cils** courbés. En attente : **micro-saccades** et pupille qui
+  **respire** (yeux mis en cache par ouverture/regard/pupille).
   En thème rouge l'œil est **blanc injecté de sang, iris rouge strié de blanc**. Réglages : le dict `interface.OEIL`
   (`sang`, `fibres`, `glitch`, `pluie`, `signature`, couleurs), rempli par `appliquer_theme()` de fsociety.py.
   Coût mesuré : 2 à 6 ms de calcul par image à 25 i/s, ~0,7 Mo/s en 120×30 (comme la pluie de ce script).

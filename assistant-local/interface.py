@@ -1018,165 +1018,296 @@ def _dessiner_veines(*a, **k):
 
 
 def _dessiner_oeil(grille, W, H, ouv, gx, gy, dil, f, veines=1.0, ri_scale=1.0):
-    """Œil réaliste GÉANT rendu en demi-blocs « ▀ » (2 pixels verticaux/cellule).
+    """Œil réaliste GÉANT en demi-blocs « ▀ » (2 sous-pixels par case), v2 :
+    · bords LISSÉS (pupille, iris, paupières) ;
+    · iris détaillé : fibres sur 2 couches, collerette en zigzag, cryptes, sillons,
+      anneau limbique, lumière qui l'éclaire par en bas ;
+    · cornée mouillée : reflet de fenêtre (avec sa croisée), reflet secondaire,
+      liseré lumineux ; ombre de la paupière sur le globe ;
+    · blanc ombré en sphère, coins rosés, larme brillante, veines (selon le style) ;
+    · paupières avec pli, bord humide et vrais cils courbés.
     ouv 0→1 ouverture · gx,gy regard · dil pupille · ri_scale taille de l'iris."""
     cx, cy, Wx, Hy, Ri, _, _ = _oeil_geo(W, H)
-    P = 0.52                                     # exposant de l'amande (coins pointus)
-    cyp = 2.0 * cy                               # centre vertical de l'œil (sous-pixels)
+    cyp = 2.0 * cy                               # centre vertical (sous-pixels)
     Hyp = 2.0 * Hy                               # demi-hauteur de l'ouverture (sous-pixels)
-    icx = cx + gx                                # centre iris (suit le regard)
+    icx = cx + gx
     icyp = cyp + 2.0 * gy
-    Riy = max(2.0 * Ri * ri_scale, 1.0)          # rayon vertical iris (sous-pixels)
-    Rix = max(Riy * 1.02, 1.0)                   # rayon horizontal iris (colonnes) → rond
-    pupf = max(min(0.42 * dil, 0.95), 0.03)      # pupille en fraction de l'iris
-    lid_ep = Hyp * 0.17 + 1.6                    # épaisseur des paupières (sous-pixels)
-    seedph = (_oeil_seed % 628) / 100.0          # phase des fibres (stable/lancement)
+    Riy = max(2.0 * Ri * ri_scale, 1.0)
+    Rix = max(Riy * 1.02, 1.0)
+    pupf = max(min(0.40 * dil, 0.95), 0.03)
+    ep_h = Hyp * 0.30 + 2.0                      # paupière haute (avec le pli)
+    ep_b = Hyp * 0.16 + 1.5                      # paupière basse
+    seed = (_oeil_seed % 628) / 100.0
 
     sin = math.sin; hypot = math.hypot; atan2 = math.atan2
     I_IN, I_OUT = _IRIS_IN, _IRIS_OUT
-    SCL, PH, PB = OEIL["sclere"], OEIL["paup_haut"], OEIL["paup_bas"]
-    OURH, OURB = OEIL["ourlet"]
+    st = OEIL
+    SCL, PH, PB = st["sclere"], st["paup_haut"], st["paup_bas"]
+    OURH, OURB = st["ourlet"]
+    FB = st["fond"]
+    PUP = st.get("pupille", _PUP)
     vein_a = 0.45 * veines
-    sang = OEIL["sang"] * (0.6 + 0.4 * veines)
-    VEINE = OEIL["veine"]
-    fibres_bl = OEIL["fibres"]
-    ep0 = 9.0 / max(Hyp, 1.0)                    # épaisseur d'un capillaire (~1 sous-pixel)
+    sang = st["sang"] * (0.6 + 0.4 * veines)
+    VEINE = st["veine"]
+    fibres_bl = st["fibres"]
+    ep0 = 9.0 / max(Hyp, 1.0)
+    aa_i = 1.2 / Riy                             # largeur du lissage (en rayon d'iris)
+    ombre_l = max(Hyp * 0.24, 1.5)               # ombre portée de la paupière sur l'œil
 
-    def pix(xf, yp, L, nx):
-        """Couleur (r,g,b) d'un sous-pixel, ou None si hors de l'œil + paupières."""
-        dyc = yp - cyp
-        ad = dyc if dyc >= 0 else -dyc
-        if ad > L:                               # hors ouverture → paupière (peau) ?
-            if L > 1.0 and ad <= L + lid_ep:
-                e = (ad - L) / lid_ep
-                if dyc < 0:                      # paupière haute
-                    if e < 0.14:
-                        return OURH              # ourlet clair (bord mouillé)
-                    base = PH
-                else:                            # paupière basse
-                    if e < 0.12:
-                        return OURB
-                    base = PB
-                sh = 1.0 - 0.55 * e
-                return (int(base[0]*sh), int(base[1]*sh), int(base[2]*sh))
-            return None
-        # ombrage vertical DOUX : le haut de l'œil est dans l'ombre de la paupière,
-        # le bas capte la lumière → dégradé (plus de « bande » horizontale dure).
-        vpos = dyc / L                           # -1 (haut) … +1 (bas)
-        shade = 0.55 + 0.45 * (vpos * 0.5 + 0.5)
-        dxn = (xf - icx) / Rix
-        dyn = (yp - icyp) / Riy
-        rn = hypot(dxn, dyn)
-        if rn <= pupf - 0.05:                    # pupille (noir profond)
-            return _PUP
-        if rn <= pupf + 0.05:                    # bord adouci de la pupille
-            return (17, 18, 24)
-        if rn <= 1.0:                            # iris (argent froid, détaillé)
-            t = (rn - pupf) / (1.0 - pupf)       # 0 au bord pupille → 1 au limbe
-            th = atan2(dyn, dxn)
-            fib = 0.5 + 0.5 * sin(th * 52.0 + rn * 5.0 + seedph)   # fibres radiales fines
-            cry = 0.5 + 0.5 * sin(th * 7.0 - rn * 3.2 + 0.7)       # cryptes plus larges
-            br = (0.62 + 0.48 * fib) * (0.84 + 0.30 * cry) * shade
-            if 0.07 < t < 0.20:
-                br *= 1.42                        # collerette claire autour de la pupille
-            if t > 0.86:
-                br *= 0.32                        # anneau limbique (sombre)
-            r = (I_IN[0] + (I_OUT[0]-I_IN[0])*t) * br
-            g = (I_IN[1] + (I_OUT[1]-I_IN[1])*t) * br
-            b = (I_IN[2] + (I_OUT[2]-I_IN[2])*t) * br
-            if fibres_bl > 0.0 and 0.12 < t < 0.84 and fib > 0.80:
-                m = fibres_bl * (fib - 0.80) / 0.20 * (1.0 - abs(t - 0.48) * 1.6) * shade
-                if m > 0.0:                       # fibres blanches dans l'iris rouge
-                    r += (255 - r) * m; g += (255 - g) * m; b += (255 - b) * m
-            return (int(r) if r < 255 else 255,
-                    int(g) if g < 255 else 255,
-                    int(b) if b < 255 else 255)
-        # --- blanc de l'œil (sclère), ombré en dégradé ---
+    def mix(a, b, t):
+        return (a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t)
+
+    def lisse(e0, e1, v):
+        t = (v - e0) / (e1 - e0)
+        t = 0.0 if t < 0.0 else 1.0 if t > 1.0 else t
+        return t * t * (3.0 - 2.0 * t)
+
+    def sclere(x, yp, nx, dy):
         anx = nx if nx >= 0 else -nx
-        if anx > 0.86:                           # coin interne rosé (caroncule), discret
-            m = (anx - 0.86) / 0.14
-            r = (SCL[0] + 8*m) * shade; g = (SCL[1] - 46*m) * shade; b = (SCL[2] - 42*m) * shade
-            return (int(r) if r < 255 else 255, int(g) if g > 0 else 0, int(b) if b > 0 else 0)
-        r = SCL[0] * shade; g = SCL[1] * shade; b = SCL[2] * shade
-        if sang > 0.0 and anx > 0.20:            # capillaires rouges (œil injecté de sang)
-            yy = dyc / Hyp
-            ep = ep0 * (0.55 + 1.1 * (anx - 0.20))   # plus épais vers les coins
+        yy = dy / Hyp
+        s = 1.0 - 0.34 * anx * anx - 0.20 * yy * yy        # globe : plus sombre vers les bords
+        r, g, b = SCL[0] * s, SCL[1] * s, SCL[2] * s
+        if anx > 0.78:                                      # coins rosés (caroncule)
+            m = (anx - 0.78) / 0.22
+            r += 10 * m; g -= 52 * m * s; b -= 46 * m * s
+        if sang > 0.0 and anx > 0.20:                       # capillaires (œil injecté)
+            ep = ep0 * (0.55 + 1.1 * (anx - 0.20))
             a = 0.0
-            v1 = sin(yy * 9.0 + 2.2 * sin(nx * 7.0 + seedph) + nx * 3.0)
-            if -ep < v1 < ep and sin(nx * 5.0 + yy * 3.0 + seedph * 2.0) > -0.25:
+            v1 = sin(yy * 9.0 + 2.2 * sin(nx * 7.0 + seed) + nx * 3.0)
+            if -ep < v1 < ep and sin(nx * 5.0 + yy * 3.0 + seed * 2.0) > -0.25:
                 a = 1.0 - (v1 if v1 > 0 else -v1) / ep
-            v2 = sin(yy * 6.5 - nx * 4.0 + 1.8 * sin(nx * 11.0 + 1.3 + seedph))
+            v2 = sin(yy * 6.5 - nx * 4.0 + 1.8 * sin(nx * 11.0 + 1.3 + seed))
             e2 = ep * 0.75
-            if -e2 < v2 < e2 and sin(nx * 4.0 - yy * 5.0 + 1.0 + seedph) > 0.0:
+            if -e2 < v2 < e2 and sin(nx * 4.0 - yy * 5.0 + 1.0 + seed) > 0.0:
                 a2 = 0.85 * (1.0 - (v2 if v2 > 0 else -v2) / e2)
                 if a2 > a:
                     a = a2
             k = sang * min((anx - 0.20) / 0.50, 1.0) * a
-            if anx > 0.62:                       # rougeur diffuse dans les coins
+            if anx > 0.62:
                 k = k + sang * 0.22 * (anx - 0.62) / 0.38 * (1.0 - k)
             if k > 0.0:
                 k = k if k < 1.0 else 1.0
                 r += (VEINE[0] - r) * k; g += (VEINE[1] - g) * k; b += (VEINE[2] - b) * k
-        if vein_a > 0.0 and anx > 0.42 and sang <= 0.0:   # fines veines (œil acier)
-            vn = sin(xf * 0.42 + yp * 0.9) + 0.7 * sin(xf * 1.1 - yp * 0.5 + 1.0)
+        elif vein_a > 0.0 and anx > 0.42:                   # fines veines (œil acier)
+            vn = sin(x * 0.42 + yp * 0.9) + 0.7 * sin(x * 1.1 - yp * 0.5 + 1.0)
             if vn > 1.52:
                 k2 = vein_a * (anx - 0.42)
                 r -= 15 * k2; g -= 40 * k2; b -= 38 * k2
-        return (int(r) if r < 255 else 255, int(g) if g > 0 else 0, int(b) if b > 0 else 0)
+        return (r, g, b)
 
-    x0 = max(int(cx - Wx) - 1, 0); x1 = min(int(cx + Wx) + 2, W)
-    y0 = max(int(cy - Hy) - 2, 0); y1 = min(int(cy + Hy) + 3, H)
-    txt = _txt; fond = _fond; FB = OEIL["fond"]
-    Wx_inv = 1.0 / Wx
-    Lcol = [0.0] * W                             # demi-ouverture par colonne (1 calcul)
+    def iris(dxn, dyn, rn):
+        t = (rn - pupf) / (1.0 - pupf)
+        t = 0.0 if t < 0.0 else 1.0 if t > 1.0 else t
+        th = atan2(dyn, dxn)
+        f1 = sin(th * 46.0 + 2.5 * sin(th * 6.0 + seed) + rn * 7.0)
+        f2 = sin(th * 15.0 - rn * 5.0 + seed * 2.0)
+        fib = 0.55 + 0.28 * f1 + 0.17 * f2
+        col_r = 0.30 + 0.035 * sin(th * 13.0 + seed)        # collerette (zigzag)
+        br = 0.52 + 0.62 * fib
+        if t < col_r:
+            br *= 1.14                                      # zone pupillaire, plus claire
+        dc = t - col_r
+        dc = dc if dc > 0 else -dc
+        if dc < 0.04:
+            br *= 1.0 + 0.55 * (1.0 - dc / 0.04)            # la collerette en relief
+        if 0.38 < t < 0.78 and sin(th * 7.0 + seed * 3.0) * sin(t * 18.0 + th * 2.0) > 0.70:
+            br *= 0.50                                      # cryptes (creux sombres)
+        if t > 0.60 and sin(t * 58.0) > 0.86:
+            br *= 0.72                                      # sillons de contraction
+        if t > 0.84:
+            br *= 0.30 + 0.70 * (1.0 - (t - 0.84) / 0.16) * 0.55   # anneau limbique
+        if t < 0.05:
+            br *= 0.55                                      # liseré au bord de la pupille
+        br *= 0.80 + 0.30 * (dyn * 0.5 + 0.5)               # lumière : le bas de l'iris s'allume
+        k = t ** 0.8
+        r = (I_IN[0] + (I_OUT[0] - I_IN[0]) * k) * br
+        g = (I_IN[1] + (I_OUT[1] - I_IN[1]) * k) * br
+        b = (I_IN[2] + (I_OUT[2] - I_IN[2]) * k) * br
+        if fibres_bl > 0.0 and 0.12 < t < 0.84 and fib > 0.80:
+            m = fibres_bl * (fib - 0.80) / 0.20 * (1.0 - abs(t - 0.48) * 1.6)
+            if m > 0.0:
+                r += (255 - r) * m; g += (255 - g) * m; b += (255 - b) * m
+        return (r, g, b)
+
+    # --- tampon de sous-pixels (marge en haut pour la paupière et les cils)
+    x0 = max(int(cx - Wx) - 2, 0); x1 = min(int(cx + Wx) + 3, W)
+    yp0 = max(int(cyp - Hyp - ep_h - Hyp * 0.30) - 2, 0)
+    yp1 = min(int(cyp + Hyp + ep_b + Hyp * 0.12) + 3, 2 * H)
+    if yp1 <= yp0 or x1 <= x0:
+        return
+    buf = [[None] * W for _ in range(yp1 - yp0)]
+    Lu = [0.0] * W; Ll = [0.0] * W; NX = [0.0] * W
     for x in range(x0, x1):
-        nxx = (x - cx) * Wx_inv
-        if -1.0 < nxx < 1.0:
-            Lcol[x] = ouv * Hyp * (1.0 - nxx*nxx) ** P
-    for y in range(y0, y1):
-        row = grille[y]
-        ypt = 2.0 * y; ypb = ypt + 1.0
+        nx = (x - cx) / Wx
+        NX[x] = nx
+        base = 1.0 - nx * nx
+        if base > 0.0:
+            Lu[x] = ouv * Hyp * base ** 0.48           # paupière haute : arc plus haut
+            Ll[x] = ouv * Hyp * 0.90 * base ** 0.60    # paupière basse : plus plate
+    for yp in range(yp0, yp1):
+        row = buf[yp - yp0]
+        dy = yp - cyp
         for x in range(x0, x1):
-            L = Lcol[x]
-            if L <= 0.0:
+            nx = NX[x]
+            if nx <= -1.0 or nx >= 1.0:
                 continue
-            nxx = (x - cx) * Wx_inv
-            ct = pix(x, ypt, L, nxx)
-            cb = pix(x, ypb, L, nxx)
-            if ct is None:
-                if cb is None:
-                    continue
-                row[x] = ("▀", txt(*FB), fond(*cb))
-            elif cb is None:
-                row[x] = ("▀", txt(*ct), fond(*FB))
+            lu, ll = Lu[x], Ll[x]
+            du = dy + lu                                  # > 0 : sous le bord de la paupière haute
+            dl = ll - dy                                  # > 0 : au-dessus du bord de la paupière basse
+            dedans = du if du < dl else dl
+            if lu + ll < 0.8:
+                dedans = -1.0                             # œil fermé à cet endroit
+            if dedans < -0.6:                             # ---- paupières (peau)
+                if dy < (ll - lu) * 0.5:                  # au-dessus de la ligne de fermeture
+                    e = -du if du < 0.0 else 0.0          # (œil fermé : on est SUR le bord)
+                    if e > ep_h:
+                        continue
+                    k = e / ep_h
+                    c = mix(PH, (PH[0] * 1.25 + 6, PH[1] * 1.25 + 6, PH[2] * 1.25 + 6), 0.5 - 0.5 * k)
+                    pli = ep_h * 0.55 * (0.75 + 0.25 * (1.0 - nx * nx))
+                    dp = e - pli
+                    if -0.9 < dp < 0.9:                   # le pli de la paupière
+                        c = mix(c, (c[0] * 0.45, c[1] * 0.45, c[2] * 0.45), 1.0 - abs(dp) / 0.9)
+                    elif 0.9 <= dp < 2.4:
+                        c = mix(c, (c[0] * 1.3 + 8, c[1] * 1.3 + 8, c[2] * 1.3 + 8), 0.35)
+                    if e < 1.4:
+                        c = mix(OURH, c, e / 1.4)         # bord humide
+                    if k > 0.78:
+                        c = mix(c, FB, (k - 0.78) / 0.22)
+                else:
+                    e = -dl if dl < 0.0 else 0.0
+                    if e > ep_b:
+                        continue
+                    k = e / ep_b
+                    c = PB if e >= 1.2 else mix(OURB, PB, e / 1.2)
+                    c = mix(c, FB, k ** 1.6)
+                row[x] = c
+                continue
+            # ---- intérieur : sclère / iris / pupille (bords lissés)
+            dxn = (x - icx) / Rix
+            dyn = (yp - icyp) / Riy
+            rn = hypot(dxn, dyn)
+            if rn > 1.0 + aa_i:
+                c = sclere(x, yp, nx, dy)
             else:
-                row[x] = ("▀", txt(*ct), fond(*cb))
+                c = iris(dxn, dyn, rn)
+                if rn > 1.0 - aa_i:                       # limbe : fondu doux iris → blanc
+                    c = mix(c, sclere(x, yp, nx, dy), lisse(1.0 - aa_i, 1.0 + aa_i, rn))
+                if rn < pupf + aa_i:                      # pupille (bord net mais lissé)
+                    c = mix(PUP, c, lisse(pupf - aa_i * 0.7, pupf + aa_i * 0.5, rn))
+            if dl < 2.2 and dl > 0.0:                     # larme : liseré brillant en bas
+                c = mix(c, (255, 255, 255), 0.22 * (1.0 - dl / 2.2))
+            sh = 0.50 + 0.50 * lisse(0.0, ombre_l, du)    # ombre de la paupière haute
+            c = (c[0] * sh, c[1] * sh, c[2] * sh)
+            if dedans < 1.0:                              # bord des paupières : lissé
+                rim = OURH if du < dl else OURB
+                c = mix(rim, c, lisse(-0.6, 1.0, dedans))
+            row[x] = c
 
-    # --- reflet spéculaire (grosse lumière en haut-gauche de l'iris) ---
-    gcx = int(round(icx - Rix * 0.40))
-    gcy = int((icyp - Riy * 0.46) / 2.0)
-    for dx, dy, c in ((0, 0, (255, 255, 255)), (1, 0, (232, 240, 252)),
-                      (-1, 0, (226, 235, 250)), (0, 1, (206, 218, 238))):
-        xx, yy = gcx + dx, gcy + dy
-        if 0 <= xx < W and 0 <= yy < H and abs(2*yy - cyp) <= Lcol[xx]:
-            grille[yy][xx] = ("▀", txt(*c), fond(*c))
-    # reflet secondaire discret (bas-droite)
-    sx = int(round(icx + Rix * 0.52)); sy = int((icyp + Riy * 0.52) / 2.0)
-    if 0 <= sx < W and 0 <= sy < H and abs(2*sy - cyp) <= Lcol[sx]:
-        grille[sy][sx] = ("▀", txt(150, 160, 176), fond(118, 128, 144))
+    def dans_ouverture(x, yp):
+        return 0 <= x < W and -Lu[x] + 0.6 < yp - cyp < Ll[x] - 0.6
 
-    # --- cils sur la paupière haute (quelques traits fins) ---
-    if ouv > 0.72:
-        pas = max(int(Wx // 13), 2)
-        for x in range(x0, x1, pas):
-            L = Lcol[x]
-            if L < Hyp * 0.32:
+    # --- reflets sur la cornée
+    if ouv > 0.35:
+        hx, hy = icx - 0.36 * Rix, icyp - 0.40 * Riy
+        hw, hh = max(0.16 * Rix, 0.8), max(0.19 * Riy, 0.8)
+        rc = min(hw, hh) * 0.45
+        croisee = hw > 2.2 and hh > 2.2
+        for yp in range(int(hy - hh - 2), int(hy + hh + 3)):
+            if not (yp0 <= yp < yp1):
                 continue
-            yc = int((cyp - L) / 2.0) - 1
-            if 0 <= yc < H and grille[yc][x][0] == " ":
-                ex = x - cx
-                pt = "╲" if ex < -Wx * 0.3 else ("╱" if ex > Wx * 0.3 else "│")
-                grille[yc][x] = (pt, txt(18, 20, 26), None)
+            row = buf[yp - yp0]
+            for x in range(int(hx - hw - 2), int(hx + hw + 3)):
+                if not dans_ouverture(x, yp) or row[x] is None:
+                    continue
+                qx = abs(x - hx) - hw + rc; qy = abs(yp - hy) - hh + rc
+                d = hypot(max(qx, 0.0), max(qy, 0.0)) + min(max(qx, qy), 0.0) - rc
+                a = lisse(1.0, -0.4, d)
+                if a <= 0.0:
+                    continue
+                if croisee and (abs(x - hx) < 0.55 or abs(yp - hy) < 0.55):
+                    a *= 0.45                             # la croisée de la fenêtre
+                row[x] = mix(row[x], (255, 255, 255), 0.93 * a)
+        sx, sy = icx + 0.44 * Rix, icyp + 0.48 * Riy      # reflet secondaire
+        rs = max(0.07 * Riy, 0.7)
+        for yp in range(int(sy - rs - 2), int(sy + rs + 3)):
+            if not (yp0 <= yp < yp1):
+                continue
+            row = buf[yp - yp0]
+            for x in range(int(sx - rs - 2), int(sx + rs + 3)):
+                if dans_ouverture(x, yp) and row[x] is not None:
+                    a = lisse(rs + 0.8, rs - 0.6, hypot(x - sx, yp - sy))
+                    if a > 0.0:
+                        row[x] = mix(row[x], (235, 238, 245), 0.55 * a)
+        for yp in range(int(icyp - Riy - 2), int(icyp + 2)):        # liseré lumineux (haut-gauche)
+            if not (yp0 <= yp < yp1):
+                continue
+            row = buf[yp - yp0]
+            for x in range(int(icx - Rix - 2), int(icx + Rix * 0.5 + 3)):
+                if not dans_ouverture(x, yp) or row[x] is None:
+                    continue
+                dxn = (x - icx) / Rix; dyn = (yp - icyp) / Riy
+                rn = hypot(dxn, dyn)
+                if 0.86 < rn < 1.02:
+                    th = atan2(dyn, dxn)
+                    if -2.7 < th < -1.25:                 # l'arc apparaît et s'efface en douceur
+                        w_ = sin((th + 2.7) / 1.45 * math.pi)
+                        row[x] = mix(row[x], (255, 255, 255), 0.22 * w_ * (1.0 - abs(rn - 0.94) / 0.08))
+
+    # --- cils : des traits CONTINUS et courbés (haut : longs, vers l'extérieur ;
+    #     bas : quelques-uns, courts). Fins au bout (ils s'estompent).
+    if ouv > 0.05 and Hyp >= 8:
+        rng = random.Random(_oeil_seed + 77)
+        CIL = st.get("cils") or (int(PH[0] * 0.6 + 40), int(PH[1] * 0.6 + 36), int(PH[2] * 0.6 + 40))
+
+        def trait(xa, ya, dx, dy, courbe, lon, force):
+            pas = max(int(lon * 2.2), 3)
+            for i in range(pas + 1):
+                s_ = i / pas
+                px = xa + (dx + courbe * s_) * lon * s_
+                py = ya + dy * lon * s_
+                xi, yi = int(round(px)), int(round(py))
+                if yp0 <= yi < yp1 and 0 <= xi < W:
+                    row = buf[yi - yp0]
+                    dessous = row[xi] if row[xi] is not None else FB
+                    row[xi] = mix(dessous, CIL, force * (1.0 - 0.75 * s_))
+
+        n = max(int(2.0 * Wx / 3.2), 6)
+        for k in range(n):
+            xb = cx - Wx * 0.82 + k * (1.64 * Wx / max(n - 1, 1)) + rng.uniform(-0.5, 0.5)
+            xi = int(round(xb))
+            if not (x0 <= xi < x1) or Lu[xi] <= 0.0:
+                continue
+            nx = (xb - cx) / Wx
+            lon = Hyp * (0.26 + 0.12 * rng.random()) * (1.0 - 0.45 * nx * nx)
+            trait(xb, cyp - Lu[xi] - 0.6, nx * 0.55 + rng.uniform(-0.1, 0.1), -0.85,
+                  nx * 0.9 + (0.25 if nx >= 0 else -0.25), lon, 0.95)
+        for k in range(max(n // 4, 2)):
+            xb = cx - Wx * 0.55 + k * (1.1 * Wx / max(n // 4 - 1, 1)) + rng.uniform(-0.8, 0.8)
+            xi = int(round(xb))
+            if not (x0 <= xi < x1) or Ll[xi] <= 0.0:
+                continue
+            nx = (xb - cx) / Wx
+            trait(xb, cyp + Ll[xi] + 0.8, nx * 0.4, 0.8, nx * 0.4, Hyp * (0.07 + 0.04 * rng.random()), 0.6)
+
+    # --- sous-pixels → cases « ▀ »
+    txt = _txt; fond = _fond
+    def q(c):
+        r, g, b = int(c[0]), int(c[1]), int(c[2])
+        return (0 if r < 0 else 255 if r > 255 else r,
+                0 if g < 0 else 255 if g > 255 else g,
+                0 if b < 0 else 255 if b > 255 else b)
+    for y in range(max(yp0 // 2, 0), min((yp1 + 1) // 2, H)):
+        rt = 2 * y - yp0; rb = rt + 1
+        ht = buf[rt] if 0 <= rt < len(buf) else None
+        hb = buf[rb] if 0 <= rb < len(buf) else None
+        grow = grille[y]
+        for x in range(x0, x1):
+            ct = ht[x] if ht is not None else None
+            cb = hb[x] if hb is not None else None
+            if ct is None and cb is None:
+                continue
+            grow[x] = ("▀", txt(*q(ct if ct is not None else FB)), fond(*q(cb if cb is not None else FB)))
 
 
 def _poser_centre(grille, W, H, row, s, couleur):
@@ -1726,7 +1857,11 @@ def _oeil_attente(W, H, slogan, kb):
     prochain_gl = random.randint(40, 80)             # premier glitch (si le style en veut)
     invite_on = True
     besoin = True                                    # redessiner ce tour ?
-    cache = {}                                       # œil déjà calculé (par ouverture)
+    cache = {}                                       # yeux déjà calculés (ouverture, regard, pupille)
+    cx_, cy_, Wx_, Hy_, _, _, _ = _oeil_geo(W, H)
+    regard = [0.0, 0.0]                              # micro-saccades : le regard bouge un peu
+    depart, cible, t_sac = [0.0, 0.0], [0.0, 0.0], -10
+    prochain_sac = random.randint(25, 55)
     while True:
         Wn, Hn = _taille_oeil()                      # la fenêtre a-t-elle changé de taille ?
         if (Wn, Hn) != (W, H):                       # oui → on se ré-adapte (pas de bouillie)
@@ -1734,6 +1869,8 @@ def _oeil_attente(W, H, slogan, kb):
             _ecrire(BASE + "\x1b[2J\x1b[H")
             _reinit_cadre()
             cache.clear()
+            cx_, cy_, Wx_, Hy_, _, _, _ = _oeil_geo(W, H)
+            regard, cible, depart = [0.0, 0.0], [0.0, 0.0], [0.0, 0.0]
             if _pluie_ambiante is not None:
                 _pluie_ambiante.__init__(W, H, **_AMBIANCE)
             besoin = True
@@ -1754,12 +1891,31 @@ def _oeil_attente(W, H, slogan, kb):
             besoin = True                             # (la 4e image efface les parasites)
             if gl == 3:
                 prochain_gl = f + random.randint(50, 120)
+        if f >= prochain_sac:                         # une micro-saccade : le regard saute un peu
+            depart = regard[:]
+            if random.random() < 0.35:
+                cible = [0.0, 0.0]                    # … et revient souvent te fixer
+            else:
+                cible = [random.uniform(-0.07, 0.07) * Wx_, random.uniform(-0.06, 0.06) * Hy_]
+            t_sac = f
+            prochain_sac = f + random.randint(25, 70)
+        u = (f - t_sac) / 3.0
+        if 0.0 <= u <= 1.0:
+            u = u * u * (3 - 2 * u)
+            regard = [depart[0] + (cible[0] - depart[0]) * u, depart[1] + (cible[1] - depart[1]) * u]
+            besoin = True
+        dil = 1.0 + 0.04 * round(math.sin(f * 0.055) * 2) / 2   # la pupille « respire »
+        cle = (ouv, round(regard[0], 1), round(regard[1], 1), dil)
+        if cle not in cache:
+            besoin = True
         if besoin:                                    # on NE dessine QUE si quelque chose bouge
-            if ouv not in cache:
+            if cle not in cache:
+                if len(cache) > 48:
+                    cache.pop(next(iter(cache)))
                 g0 = _nouvelle_grille(W, H)
-                _dessiner_oeil(g0, W, H, ouv, 0.0, 0.0, 1.0, f)   # regard fixe : il te FIXE
-                cache[ouv] = g0
-            grille = [row[:] for row in cache[ouv]]
+                _dessiner_oeil(g0, W, H, ouv, cle[1], cle[2], dil, f)
+                cache[cle] = g0
+            grille = [row[:] for row in cache[cle]]
             _ambiance(grille, W, H)
             if glitch:
                 _glitch_oeil(grille, W, H)
