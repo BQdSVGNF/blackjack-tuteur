@@ -1837,6 +1837,8 @@ function Protect-Data([byte[]]$Data, [string]$Pass) {
 }
 
 function Unprotect-Data([byte[]]$Blob, [string]$Pass) {
+    # même extension .fsoc, autre outil : le Coffre du menu fsociety (signature FSOCV1)
+    if ($Blob.Length -ge 6 -and [Text.Encoding]::ASCII.GetString($Blob, 0, 6) -eq 'FSOCV1') { throw 'ce fichier vient du Coffre (menu 7 du menu fsociety) : déchiffre-le là-bas' }
     if ($Blob.Length -lt 85) { throw 'données trop courtes ou incomplètes' }
     if ([Text.Encoding]::ASCII.GetString($Blob, 0, 5) -ne 'FSOC1') { throw "ce n'est pas un contenu chiffré avec fsociety" }
     $salt = New-Object byte[] 16; [Array]::Copy($Blob, 5, $salt, 0, 16)

@@ -167,6 +167,10 @@ Une fois un masque modifié, il faut le recopier dans `$MaskSrc` ou `$MadeByArt`
   120×30) et le menu passe sur **2 colonnes** (avec descriptions dès 112 colonnes, titres seuls dès 72).
   1re fois : animation d'entrée complète ; au retour d'un écran : seul le cadre se redessine. Repli : `_menu_statique`.
   Les autres écrans gardent un petit logo fixe (6 lignes, `logo.lignes`).
+- **Coffre** (menu 7, `coffre.py`) : écrit des **`.fsoc`** (signature interne `FSOCV1` ; format maison avec la
+  bibliothèque standard : PBKDF2-SHA256 300 000 tours, flux SHA256 en compteur, HMAC-SHA256) et ouvre encore les
+  anciens `.bjv` (`BJVLT1`). Ce n'est PAS le format du Crypter de ce script (`FSOC1`, AES-256-CBC) : même extension,
+  mais chaque outil reconnaît le fichier de l'autre et dit où le déchiffrer (`Unprotect-Data` détecte `FSOCV1`).
 - Lancement du script PowerShell depuis le menu : même fenêtre, `pwsh` (sinon `powershell`)
   `-NoProfile -ExecutionPolicy Bypass -File … -NoFullscreen -Palette <thème>`, puis `-SkipIntro` dès le 2e lancement.
   Au retour (`00`), la console est remise en état (couleurs, curseur, titre, tampon clavier).

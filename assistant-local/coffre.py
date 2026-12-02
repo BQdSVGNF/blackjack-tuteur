@@ -23,8 +23,11 @@ import os
 
 import interface as ui
 
-MAGIC = b"BJVLT1\x00\x00"          # 8 octets
-EXT = ".bjv"
+MAGIC = b"FSOCV1\x00\x00"          # 8 octets : coffre fsociety
+EXT = ".fsoc"
+MAGIC_ANCIEN = b"BJVLT1\x00\x00"   # anciens fichiers du coffre Black Jack : on sait toujours les ouvrir
+EXT_ANCIENNE = ".bjv"
+EXTS = (EXT, EXT_ANCIENNE)
 ITERATIONS_DEFAUT = 300_000
 TAILLE_ENTETE = 8 + 4 + 16 + 16 + 8  # magic + iterations + sel + nonce + taille_originale = 52
 
@@ -73,10 +76,13 @@ def dechiffrer_octets(conteneur, mot_de_passe):
     """Lève ValueError (format invalide) ou PermissionError (mot de passe
     incorrect ou fichier modifié — volontairement indiscernable : dire lequel
     des deux donnerait une info à qui essaierait de deviner)."""
+    if conteneur[:5] == b"FSOC1":                  # même extension, autre outil
+        raise ValueError("Ce fichier vient du Crypter de Network & OSINT (menu 9, outil 31) : "
+                         "déchiffre-le là-bas.")
     if len(conteneur) < TAILLE_ENTETE + 32:
         raise ValueError("Fichier trop court : ce n'est pas un coffre valide.")
-    if conteneur[:8] != MAGIC:
-        raise ValueError("Ce n'est pas un fichier du coffre Black Jack (.bjv).")
+    if conteneur[:8] not in (MAGIC, MAGIC_ANCIEN):
+        raise ValueError("Ce n'est pas un fichier du coffre fsociety (.fsoc).")
     iterations = int.from_bytes(conteneur[8:12], "big")
     sel = conteneur[12:28]
     nonce = conteneur[28:44]
@@ -108,7 +114,7 @@ def _nom_libre(chemin):
 
 
 def chiffrer_fichier(chemin_src, mot_de_passe, iterations=ITERATIONS_DEFAUT):
-    """Écrit <chemin_src>.bjv (jamais d'écrasement) et le renvoie. L'original
+    """Écrit <chemin_src>.fsoc (jamais d'écrasement) et le renvoie. L'original
     n'est JAMAIS touché."""
     with open(chemin_src, "rb") as f:
         donnees = f.read()
@@ -120,12 +126,13 @@ def chiffrer_fichier(chemin_src, mot_de_passe, iterations=ITERATIONS_DEFAUT):
 
 
 def dechiffrer_fichier(chemin_src, mot_de_passe):
-    """Déchiffre vers le nom d'origine (sans .bjv), jamais d'écrasement.
+    """Déchiffre vers le nom d'origine (sans .fsoc ni .bjv), jamais d'écrasement.
     Peut lever ValueError/PermissionError (voir dechiffrer_octets)."""
     with open(chemin_src, "rb") as f:
         conteneur = f.read()
     donnees = dechiffrer_octets(conteneur, mot_de_passe)   # peut lever
-    base = chemin_src[:-len(EXT)] if chemin_src.lower().endswith(EXT) else chemin_src + ".dechiffre"
+    ext = next((e for e in EXTS if chemin_src.lower().endswith(e)), None)
+    base = chemin_src[:-len(ext)] if ext else chemin_src + ".dechiffre"
     dst = _nom_libre(base)
     with open(dst, "wb") as f:
         f.write(donnees)
@@ -136,7 +143,7 @@ def lister_fichiers(dossier, suffixe=None, exclure_suffixe=None):
     out = []
     for racine, _dirs, noms in os.walk(dossier):
         for nom in noms:
-            if suffixe and not nom.lower().endswith(suffixe):
+            if suffixe and not nom.lower().endswith(suffixe):      # (un suffixe ou un tuple)
                 continue
             if exclure_suffixe and nom.lower().endswith(exclure_suffixe):
                 continue
@@ -183,7 +190,7 @@ def _fmt_octets(n):
 def ecran_chiffrer_fichier():
     ui.effacer()
     ui.info("\n  ♦ COFFRE — chiffrer UN fichier\n", ui.CYAN)
-    ui.info("  L'original n'est jamais touché : un fichier .bjv est créé à côté.", ui.DISCRET)
+    ui.info("  L'original n'est jamais touché : un fichier .fsoc est créé à côté.", ui.DISCRET)
     chemin = ui.demander_texte("Chemin du fichier à chiffrer").strip().strip('"').strip("'")
     if not chemin:
         return
@@ -210,7 +217,7 @@ def ecran_chiffrer_fichier():
 def ecran_dechiffrer_fichier():
     ui.effacer()
     ui.info("\n  ♦ COFFRE — déchiffrer UN fichier\n", ui.CYAN)
-    chemin = ui.demander_texte("Chemin du fichier .bjv à déchiffrer").strip().strip('"').strip("'")
+    chemin = ui.demander_texte("Chemin du fichier .fsoc (ou ancien .bjv) à déchiffrer").strip().strip('"').strip("'")
     if not chemin:
         return
     if not os.path.isfile(chemin):
@@ -243,7 +250,7 @@ def ecran_dechiffrer_fichier():
 def ecran_chiffrer_dossier():
     ui.effacer()
     ui.info("\n  ♦ COFFRE — chiffrer UN DOSSIER\n", ui.CYAN)
-    ui.info("  Chaque fichier donne un .bjv à côté de lui. Les originaux ne sont", ui.DISCRET)
+    ui.info("  Chaque fichier donne un .fsoc à côté de lui. Les originaux ne sont", ui.DISCRET)
     ui.info("  jamais touchés automatiquement (proposé à part, à la fin).", ui.DISCRET)
     dossier = ui.demander_texte("Chemin du dossier à chiffrer").strip().strip('"').strip("'")
     if not dossier:
@@ -252,9 +259,9 @@ def ecran_chiffrer_dossier():
         ui.erreur("Dossier introuvable.")
         ui.attendre_touche()
         return
-    fichiers = lister_fichiers(dossier, exclure_suffixe=EXT)
+    fichiers = lister_fichiers(dossier, exclure_suffixe=EXTS)
     if not fichiers:
-        ui.info("\n  Rien à chiffrer : aucun fichier (hors .bjv déjà présents).", ui.OR)
+        ui.info("\n  Rien à chiffrer : aucun fichier (hors .fsoc / .bjv déjà présents).", ui.OR)
         ui.attendre_touche()
         return
     taille = sum(os.path.getsize(f) for f in fichiers if os.path.isfile(f))
@@ -304,7 +311,7 @@ def ecran_chiffrer_dossier():
 def ecran_dechiffrer_dossier():
     ui.effacer()
     ui.info("\n  ♦ COFFRE — déchiffrer UN DOSSIER\n", ui.CYAN)
-    ui.info("  Le même mot de passe est utilisé pour tous les fichiers .bjv du dossier.", ui.DISCRET)
+    ui.info("  Le même mot de passe est utilisé pour tous les fichiers .fsoc (et anciens .bjv) du dossier.", ui.DISCRET)
     dossier = ui.demander_texte("Chemin du dossier à déchiffrer").strip().strip('"').strip("'")
     if not dossier:
         return
@@ -312,12 +319,12 @@ def ecran_dechiffrer_dossier():
         ui.erreur("Dossier introuvable.")
         ui.attendre_touche()
         return
-    fichiers = lister_fichiers(dossier, suffixe=EXT)
+    fichiers = lister_fichiers(dossier, suffixe=EXTS)
     if not fichiers:
-        ui.info("\n  Aucun fichier .bjv trouvé dans ce dossier.", ui.OR)
+        ui.info("\n  Aucun fichier .fsoc (ni ancien .bjv) trouvé dans ce dossier.", ui.OR)
         ui.attendre_touche()
         return
-    ui.info(f"\n  {len(fichiers)} fichier(s) .bjv trouvé(s).", ui.TEXTE)
+    ui.info(f"\n  {len(fichiers)} fichier(s) chiffré(s) trouvé(s).", ui.TEXTE)
     mdp = _lire_mot_de_passe(confirmer=False)
     if not mdp:
         ui.attendre_touche()
@@ -369,7 +376,7 @@ def menu(conf):
         ui.info("\n  ⚙  COFFRE — chiffrer / déchiffrer tes fichiers\n", ui.CYAN)
         ui.info(f"   {ui.OR}[1]{ui.TEXTE} Chiffrer un fichier")
         ui.info(f"   {ui.OR}[2]{ui.TEXTE} Chiffrer un dossier")
-        ui.info(f"   {ui.OR}[3]{ui.TEXTE} Déchiffrer un fichier (.bjv)")
+        ui.info(f"   {ui.OR}[3]{ui.TEXTE} Déchiffrer un fichier (.fsoc)")
         ui.info(f"   {ui.OR}[4]{ui.TEXTE} Déchiffrer un dossier")
         ui.info(f"   {ui.OR}[5]{ui.TEXTE} Comment ça marche, les limites")
         ui.info(f"   {ui.OR}[0]{ui.TEXTE} Revenir au menu")
