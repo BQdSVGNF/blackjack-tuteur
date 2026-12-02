@@ -882,6 +882,79 @@ def _menu_items(items):
     _ecrire(_centrer(C_CADRE + "╰" + "─" * dedans + "╯", larg))
 
 
+# =====================================================================
+#  11. OPTIMISEUR (mode jeu) : optimiseur/optimiseur.bat + fermer.ps1
+# =====================================================================
+
+_DOSSIER_OPT = os.path.join(_DOSSIER, "optimiseur")
+
+
+def _powershell_ici(script, *args):
+    """Lance un script PowerShell DANS cette fenêtre (il peut poser ses questions)."""
+    ps = shutil.which("pwsh") or shutil.which("powershell")
+    if not ps:
+        _ecrire("  " + C_DANGER + "PowerShell introuvable sur ce PC.")
+        return
+    _ecrire()
+    try:
+        subprocess.call([ps, "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", script, *args])
+    except KeyboardInterrupt:
+        pass
+    finally:
+        _apres_fsociety()
+
+
+def _admin(action):
+    """Ouvre optimiseur.bat EN ADMINISTRATEUR (fenêtre à part) : Windows affiche sa
+    demande d'autorisation habituelle, c'est toi qui acceptes ou non."""
+    bat = os.path.join(_DOSSIER_OPT, "optimiseur.bat").replace("'", "''")
+    ps = shutil.which("powershell") or shutil.which("pwsh")
+    if not ps:
+        _ecrire("  " + C_DANGER + "PowerShell introuvable sur ce PC.")
+        return
+    r = subprocess.run([ps, "-NoProfile", "-Command",
+                        f"Start-Process -FilePath '{bat}' -ArgumentList '{action}' -Verb RunAs -ErrorAction Stop"],
+                       capture_output=True, text=True)
+    if r.returncode == 0:
+        _ecrire("  " + C_OK + "La fenêtre administrateur s'est ouverte : suis les étapes dedans.")
+    else:
+        _ecrire("  " + C_ALERTE + "Annulé (autorisation refusée, ou fenêtre administrateur impossible).")
+
+
+def optimiseur():
+    """Le mode jeu : voir / fermer les applis (ici), services optionnels (en admin)."""
+    while True:
+        _entete("OPTIMISEUR · mode jeu")
+        _menu_items([("1", "Voir ce qui tourne", "rien n'est fermé"),
+                     ("2", "Fermer les applications", "avec confirmation"),
+                     ("3", "Désactiver les services", "admin · sauvegarde avant"),
+                     ("4", "Tout faire (2 + 3)", "admin"),
+                     ("5", "Restaurer les services", "admin · comme avant"),
+                     ("0", "Retour", "")])
+        _ecrire(_centrer(C_DISCRET + "Services : DiagTrack (télémétrie) · SysMain (préchargement) · Fax · MapsBroker", 82))
+        _ecrire(_centrer(C_ALERTE + "XblGameSave = sauvegardes cloud Xbox/Game Pass : garde-le si tu y joues.", 72))
+        c = _demander("Ton choix")
+        if c in ("0", "", "q"):
+            return
+        if c not in ("1", "2", "3", "4", "5"):
+            continue
+        if not WINDOWS:
+            _windows_seulement()
+            continue
+        if not os.path.isfile(os.path.join(_DOSSIER_OPT, "fermer.ps1")):
+            _ecrire("  " + C_DANGER + "Le dossier « optimiseur » doit être à côté de fsociety.py.")
+            _pause()
+            continue
+        if c == "1":
+            _powershell_ici(os.path.join(_DOSSIER_OPT, "fermer.ps1"), "-Mode", "liste")
+        elif c == "2":
+            _ecrire("  " + C_ALERTE + "Enregistre ton travail avant : les fenêtres vont se fermer (après confirmation).")
+            _powershell_ici(os.path.join(_DOSSIER_OPT, "fermer.ps1"))
+        else:
+            _admin({"3": "services", "4": "tout", "5": "restaurer"}[c])
+        _pause()
+
+
 def choisir_theme():
     """Les 5 thèmes, chacun écrit dans sa propre couleur. Le choix recolore tout de
     suite le menu, et le multitool Network & OSINT le prendra à son prochain lancement."""
@@ -924,6 +997,7 @@ _ENTREES = [
     ("8", "Outils recommandés", "meilleurs logiciels gratuits", "logiciels gratuits"),
     ("9", "Network & OSINT", "33 outils · made by CLM", "33 outils · by CLM"),
     ("10", "Thème", "5 thèmes de couleurs", "5 thèmes de couleurs"),
+    ("11", "Optimiseur (mode jeu)", "fermer les applis, services", "applis + services"),
     ("0", "Quitter", "", ""),
 ]
 
@@ -932,7 +1006,8 @@ def _actions():
     return {"1": diagnostic, "2": menu_nettoyage, "3": booster, "4": materiel,
             "5": performances, "6": opt.ecran_demarrage, "7": lambda: coffre.menu({}),
             "8": outils_recommandes, "9": reseau_osint, "osint": reseau_osint,
-            "10": choisir_theme, "theme": choisir_theme, "thème": choisir_theme}
+            "10": choisir_theme, "theme": choisir_theme, "thème": choisir_theme,
+            "11": optimiseur, "optimiseur": optimiseur}
 
 
 def _lancer(c):

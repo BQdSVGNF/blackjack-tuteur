@@ -167,6 +167,13 @@ Une fois un masque modifié, il faut le recopier dans `$MaskSrc` ou `$MadeByArt`
   120×30) et le menu passe sur **2 colonnes** (avec descriptions dès 112 colonnes, titres seuls dès 72).
   1re fois : animation d'entrée complète ; au retour d'un écran : seul le cadre se redessine. Repli : `_menu_statique`.
   Les autres écrans gardent un petit logo fixe (6 lignes, `logo.lignes`).
+- **Optimiseur (mode jeu)** (menu 11, dossier `assistant-local/optimiseur/`, scripts de l'utilisateur) :
+  `fermer.ps1` (voir / fermer les fenêtres puis, au choix, les programmes en arrière-plan ; jamais Windows, la
+  console, **python** (fsociety lui-même), Defender ni les **antivirus tiers** courants, liste `$protegesWindows`
+  + `Test-Protege`, motifs `-like`) et `optimiseur.bat` (en admin : désactive DiagTrack, SysMain, Fax, XblGameSave,
+  MapsBroker avec sauvegarde dans `%USERPROFILE%\optimiseur_backup.txt`, restauration). fsociety.py lance
+  `fermer.ps1` dans la même fenêtre (options 1-2) et `optimiseur.bat services|tout|restaurer` en administrateur via
+  `Start-Process -Verb RunAs` (la demande UAC normale de Windows). Les deux fichiers restent en ASCII + CRLF.
 - **Coffre** (menu 7, `coffre.py`) : écrit des **`.fsoc`** (signature interne `FSOCV1` ; format maison avec la
   bibliothèque standard : PBKDF2-SHA256 300 000 tours, flux SHA256 en compteur, HMAC-SHA256) et ouvre encore les
   anciens `.bjv` (`BJVLT1`). Ce n'est PAS le format du Crypter de ce script (`FSOC1`, AES-256-CBC) : même extension,
