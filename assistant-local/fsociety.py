@@ -955,6 +955,33 @@ def optimiseur():
         _pause()
 
 
+# =====================================================================
+#  12. SITE : la vitrine 3D, livrée dans le dossier site/ (marche hors ligne)
+# =====================================================================
+
+def ouvrir_site():
+    """Ouvre site/index.html dans le navigateur par défaut (la 3D est incluse :
+    three.min.js est dans le même dossier, pas besoin d'Internet)."""
+    _entete("SITE FSOCIETY · la vitrine 3D")
+    page = os.path.join(_DOSSIER, "site", "index.html")
+    if not os.path.isfile(page):
+        _ecrire("  " + C_DANGER + "Le dossier « site » doit être à côté de fsociety.py.")
+        _pause()
+        return
+    try:
+        if WINDOWS:
+            os.startfile(page)
+        else:
+            import webbrowser
+            webbrowser.open("file://" + page)
+        _ecrire("  " + C_OK + "Le site s'ouvre dans ton navigateur.")
+        _ecrire("  " + C_DISCRET + "L'œil suit ta souris ; clique pour que sa pupille se contracte.")
+    except Exception as e:
+        _ecrire("  " + C_DANGER + f"Impossible d'ouvrir le navigateur : {e}")
+        _ecrire("  " + C_DISCRET + "Ouvre ce fichier à la main : " + page)
+    _pause()
+
+
 def choisir_theme():
     """Les 5 thèmes, chacun écrit dans sa propre couleur. Le choix recolore tout de
     suite le menu, et le multitool Network & OSINT le prendra à son prochain lancement."""
@@ -998,6 +1025,7 @@ _ENTREES = [
     ("9", "Network & OSINT", "34 outils · made by CLM", "34 outils · by CLM"),
     ("10", "Thème", "5 thèmes de couleurs", "5 thèmes de couleurs"),
     ("11", "Optimiseur (mode jeu)", "fermer les applis, services", "applis + services"),
+    ("12", "Site fsociety", "la vitrine 3D dans ton navigateur", "vitrine 3D"),
     ("0", "Quitter", "", ""),
 ]
 
@@ -1007,7 +1035,8 @@ def _actions():
             "5": performances, "6": opt.ecran_demarrage, "7": lambda: coffre.menu({}),
             "8": outils_recommandes, "9": reseau_osint, "osint": reseau_osint,
             "10": choisir_theme, "theme": choisir_theme, "thème": choisir_theme,
-            "11": optimiseur, "optimiseur": optimiseur}
+            "11": optimiseur, "optimiseur": optimiseur,
+            "12": ouvrir_site, "site": ouvrir_site}
 
 
 def _lancer(c):
@@ -1065,7 +1094,7 @@ def _disposition(W, H):
     """Où tout se place : le logo le plus GROS possible, le menu sur 2 colonnes si
     la fenêtre est assez large (ça libère de la hauteur pour le logo)."""
     deux = W >= 72                                 # 2 colonnes (avec descriptions dès 112)
-    boite = 2 + (6 if deux else len(_ENTREES))
+    boite = 2 + ((len(_ENTREES) + 1) // 2 if deux else len(_ENTREES))
     lignes_logo = H - 5 - boite                     # marge, signature, vide, boîte, vide, saisie
     if STYLE_LOGO == "sang":                       # police à taille fixe (62 × 10)
         ok = lignes_logo >= len(logo.SANG) and W - 4 >= len(logo.SANG[0])
@@ -1097,9 +1126,10 @@ def _boite_menu(grille, W, d, reveal=1.0):
         avec_desc = W >= 112
         colw = 52 if avec_desc else 29
         larg = 2 * colw + 7
-        gauche, droite = _ENTREES[:6], _ENTREES[6:]
+        rangs = (len(_ENTREES) + 1) // 2
+        gauche, droite = _ENTREES[:rangs], _ENTREES[rangs:]
         lignes = [(gauche[i] if i < len(gauche) else None, droite[i] if i < len(droite) else None)
-                  for i in range(6)]
+                  for i in range(rangs)]
     else:
         larg = min(70, W - 4)
         lignes = [(e, None) for e in _ENTREES]

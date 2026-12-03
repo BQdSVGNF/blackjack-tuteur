@@ -1,5 +1,9 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
 <title>fsociety</title>
-<meta name="claude:viewport-fit-sides" content="cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;700&display=swap">
@@ -25,6 +29,7 @@
     color-scheme: dark;
   }
   * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
   html { scroll-behavior: smooth; }
   body {
     margin: 0;
@@ -249,7 +254,8 @@
     .term, .tilt, .btn { transition: none; }
   }
 </style>
-
+</head>
+<body>
 <canvas id="scene" aria-hidden="true"></canvas>
 
 <div class="page">
@@ -415,7 +421,7 @@
   </footer>
 </div>
 
-<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="three.min.js"></script>
 <script>
 /* ===== Scène 3D : l'œil qui te suit + la pluie de caractères en profondeur ===== */
 (function () {
@@ -705,3 +711,5 @@
   });
 })();
 </script>
+</body>
+</html>

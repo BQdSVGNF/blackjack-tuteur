@@ -120,6 +120,14 @@ Une fois un masque modifié, il faut le recopier dans `$MaskSrc` ou `$MadeByArt`
 - v3 : « made by » et logo réduits, F11 et redimensionnement sans bug, 33 outils Network/OSINT complets, chiffrement AES-256, chiffrements classiques.
 - Correctif v3 : 8 apostrophes typographiques remplacées. **Le prochain lancement sur le PC de l'utilisateur doit confirmer que le script démarre.**
 
+## 11. Le site dans l'outil (menu 12)
+
+- `assistant-local/site/index.html` : la vitrine 3D (WebGL, Three.js r128 inclus dans `site/three.min.js`, licence MIT
+  dans `site/LICENSE-three.txt`) : marche hors ligne (seules les polices Google manquent, polices système à la place).
+- Menu **12 · Site fsociety** (`ouvrir_site` dans fsociety.py) : `os.startfile` sous Windows, `webbrowser.open` ailleurs ;
+  si ça échoue, le chemin du fichier est affiché. Le menu passe à 13 entrées : 2 colonnes de `ceil(n/2)` lignes.
+- La même page est publiée en Artifact claude.ai (voir `site/LISEZMOI.md` pour republier).
+
 ## 10. Outil 21 muscle : « Sherlock » (recherche de pseudo)
 
 - `$UsernameSites` passe de 24 a 64 sites publics (meme format : nom, URL `{0}`, methode s/j/n/b:texte/r).
