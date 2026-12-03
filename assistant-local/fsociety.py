@@ -123,11 +123,18 @@ def _sauver_style_logo(nom):
         pass
 
 
-# Style de l'œil d'accueil : « encre » (en caractères, comme la vidéo : $ & W @,
-# rouge / blanc / noir, il suit la souris) ou « realiste » (demi-blocs lissés).
-STYLES_OEIL = [("encre", "encre", "en caractères, suit ta souris"),
+# Style de l'œil d'accueil : « fenetre » (comme la vidéo : l'œil s'ouvre dans SA
+# fenêtre plein écran, globe en 3D qui suit le curseur), « encre » (le même style
+# dessiné dans le terminal) ou « realiste » (demi-blocs lissés).
+STYLES_OEIL = [("fenetre", "fenêtre", "comme la vidéo, suit le curseur"),
+               ("encre", "encre", "dans le terminal, en caractères"),
                ("realiste", "réaliste", "rendu lisse en demi-blocs")]
-STYLE_OEIL = "encre"
+STYLE_OEIL = "fenetre"
+
+
+def _rendu_terminal(style):
+    """Le dessin de l'œil DANS le terminal (le style « fenêtre » s'y replie sur « encre »)."""
+    return "encre" if style == "fenetre" else style
 
 
 def _fichier_oeil():
@@ -139,8 +146,8 @@ def _lire_style_oeil():
         with open(_fichier_oeil(), encoding="utf-8") as f:
             nom = f.read().strip().lower()
     except OSError:
-        return "encre"
-    return nom if nom in [s[0] for s in STYLES_OEIL] else "encre"
+        return "fenetre"
+    return nom if nom in [s[0] for s in STYLES_OEIL] else "fenetre"
 
 
 def _sauver_style_oeil(nom):
@@ -185,7 +192,7 @@ def appliquer_theme(nom):
                                 noircir(acc, 0.6), noircir(acc, 0.28))
     oeil = dict(_OEIL_DEFAUT, fond=th["fond"], echap=acc, fibres=0.35, glitch=True,
                 glitch_coul=(acc, (245, 245, 245)), pluie=pluie, signature=acc,
-                rendu=STYLE_OEIL, encre=th.get("encre", acc))
+                rendu=_rendu_terminal(STYLE_OEIL), encre=th.get("encre", acc))
     oeil.update(th.get("oeil", {}))
     ui.OEIL.clear()
     ui.OEIL.update(oeil)
@@ -1057,7 +1064,7 @@ def choisir_theme():
         elif c.isdigit() and base_o < int(c) <= base_o + len(STYLES_OEIL):
             STYLE_OEIL = STYLES_OEIL[int(c) - base_o - 1][0]
             _sauver_style_oeil(STYLE_OEIL)
-            ui.OEIL["rendu"] = STYLE_OEIL              # (visible au prochain lancement)
+            ui.OEIL["rendu"] = _rendu_terminal(STYLE_OEIL)   # (visible au prochain lancement)
 
 
 # Le menu : (numéro, titre, description, description courte pour 2 colonnes)
@@ -1413,8 +1420,15 @@ def _accueil():
     if not (ui.ANIMATIONS and sys.stdout.isatty() and t.columns >= 60 and t.lines >= 20):
         return True                                  # pas d'animation possible : direct au menu
     ui.TEXTE_ENTREE = "entrer dans fsociety"
-    if not ui._accueil_oeil("fsociety", slogans=_SLOGANS, pluie=True, signature=MADE_BY):
-        return False
+    r = None
+    if STYLE_OEIL == "fenetre":                     # l'œil dans sa propre fenêtre (comme la vidéo)
+        r = ui.accueil_fenetre("fsociety", slogans=_SLOGANS, signature=MADE_BY)
+        if r is False:
+            return False
+    if r is None:                                    # pas de fenêtre possible : l'œil du terminal
+        if not ui._accueil_oeil("fsociety", slogans=_SLOGANS, pluie=STYLE_OEIL != "fenetre",
+                                signature=MADE_BY if STYLE_OEIL != "fenetre" else None):
+            return False
     _bienvenue()
     return True
 

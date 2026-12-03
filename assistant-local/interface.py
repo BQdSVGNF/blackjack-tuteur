@@ -2092,16 +2092,20 @@ def _ambiance(grille, W, H):
     p.poser(grille, libre=libre)
 
 
-def _intro_pluie(W, H, kb, signature=None):
+def _intro_pluie(W, H, kb, signature=None, sans_oeil=False):
     """La pluie tombe ; « made by … » se dessine DANS la pluie puis fond en gouttes ;
     enfin les gouttes RÉVÈLENT l'œil (la pluie le peint) et la pluie s'arrête autour.
+    sans_oeil : on s'arrête après « made by » (l'œil s'ouvre ensuite dans sa fenêtre).
     Renvoie une touche ('enter', 'esc', 'taille') ou None à la fin."""
     p = _Pluie(W, H, densite=2.0)
     vide = (" ", None, None)
-    oeil = _nouvelle_grille(W, H)
-    _dessiner_oeil(oeil, W, H, 1.0, 0.0, 0.0, 1.0, 0)
-    cible_oeil = {(y, x): oeil[y][x] for y in range(H) for x in range(W) if oeil[y][x] != vide}
-    cols_oeil = {x for (_, x) in cible_oeil}
+    if sans_oeil:
+        cible_oeil, cols_oeil = {}, set()
+    else:
+        oeil = _nouvelle_grille(W, H)
+        _dessiner_oeil(oeil, W, H, 1.0, 0.0, 0.0, 1.0, 0)
+        cible_oeil = {(y, x): oeil[y][x] for y in range(H) for x in range(W) if oeil[y][x] != vide}
+        cols_oeil = {x for (_, x) in cible_oeil}
     sig = {}
     if signature and W >= max(len(l) for l in signature) + 4 and H >= len(signature) + 6:
         r0 = (H - len(signature)) // 2 - 1
@@ -2116,7 +2120,7 @@ def _intro_pluie(W, H, kb, signature=None):
     t_tient = t_sig + 1.7 if sig else t_sig
     t_fond = t_tient + 0.7 if sig else t_sig
     t_oeil = t_fond + 0.7 if sig else t_sig
-    t_fin = t_oeil + 2.7
+    t_fin = t_oeil + (0.8 if sans_oeil else 2.7)
     fonte = {c: t_fond + random.uniform(0.0, 0.6) for c in sig}       # quand chaque trait fond
     vu = {}                                     # cellules révélées → ce qu'on y montre
     vague = nettoye = False
@@ -2386,6 +2390,60 @@ def _accueil_oeil(modele, slogans=None, pluie=False, signature=None):
             return True
     finally:
         _pluie_ambiante = None
+        _montrer_curseur()
+
+
+def _console_au_premier_plan():
+    """Après la fenêtre de l'œil : rend la main (le clavier) à la console. Windows seulement."""
+    if os.name != "nt":
+        return
+    try:
+        import ctypes
+        u32 = ctypes.WinDLL("user32")
+        h = ctypes.WinDLL("kernel32").GetConsoleWindow()
+        if h:
+            u32.SetForegroundWindow(u32.GetAncestor(h, 3) or h)
+    except Exception:
+        pass
+
+
+def accueil_fenetre(modele, slogans=None, signature=None, couleur=None):
+    """Le lancement « comme la vidéo » : la pluie et « made by … » dans le terminal, puis
+    l'œil s'ouvre dans SA PROPRE FENÊTRE plein écran (oeil_fenetre.py : globe en 3D qui
+    suit le curseur de la souris, pupille qui se rétracte quand il s'approche).
+    True = entrer, False = quitter, None = pas de fenêtre possible (on garde l'œil du terminal).
+    La position de la souris sert seulement à animer l'œil : rien n'est gardé ni envoyé."""
+    try:
+        import oeil_fenetre as _of
+    except Exception:
+        return None
+    if not _of.disponible():
+        return None
+    global _pluie_ambiante
+    _pluie_ambiante = None
+    _reinit_cadre()
+    W, H = _taille_oeil()
+    _cacher_curseur()
+    try:
+        with _Clavier() as kb:
+            r = _intro_pluie(W, H, _GardeTaille(kb, (W, H)), signature, sans_oeil=True)
+        if r == "esc":
+            return False
+        W, H = _dim()
+        msg = "l'œil s'ouvre dans sa fenêtre  ·  [ENTRÉE] entrer  ·  [ÉCHAP] quitter"
+        _ecrire(BASE + "\x1b[2J" + "\x1b[%d;%dH" % (max(H // 2, 1), max((W - len(msg)) // 2 + 1, 1))
+                + DISCRET + msg + BASE)
+        try:
+            r = _of.lancer(marque=modele, slogan=random.choice(slogans or _SLOGANS),
+                           texte_entree=TEXTE_ENTREE, couleur=couleur or OEIL.get("encre", (250, 60, 76)))
+        except Exception:
+            return None
+        finally:
+            _console_au_premier_plan()
+            _ecrire(BASE + "\x1b[2J\x1b[H")
+            _reinit_cadre()
+        return r == "enter"
+    finally:
         _montrer_curseur()
 
 
