@@ -1328,6 +1328,7 @@ def main():
     global STYLE_LOGO
     appliquer_theme(_lire_theme())                # avant tout affichage
     STYLE_LOGO = _lire_style_logo()
+    ui.PLEIN_ECRAN = True                         # console classique : plein écran dès le début
     ui.initialiser()
     ui._ecrire("\x1b]0;fsociety\x07")               # titre de la fenêtre
     try:

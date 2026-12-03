@@ -22,6 +22,7 @@ PLUIE_VITESSE = 1.0        # multiplicateur de vitesse de la pluie
 TITRE_CYCLE = True         # True = le titre cycle l'arc-en-ciel, False = couleur fixe
 SON = True                 # bips de validation
 CRT = False                # effet scanlines / vieil écran (les petits traits) : coupé par défaut
+PLEIN_ECRAN = False        # True : une console classique passe aussi en plein écran (Alt+Entrée) au lancement
 MENU_ANIME = True          # fond animé du menu (pluie Matrix + titre arc-en-ciel) ; coupe-le dans Paramètres [14] si ça scintille
 
 
@@ -174,6 +175,17 @@ def agrandir_fenetre():
             return                                   # pas une console classique → on n'y touche pas
         u32.ShowWindow(h, 3)                         # SW_MAXIMIZE (comme le bouton « agrandir »)
         time.sleep(0.15)                             # laisse la console adopter sa nouvelle taille
+        if PLEIN_ECRAN:                              # puis plein écran, comme un Alt+Entrée au clavier
+            avant = _dim()
+            u32.SetForegroundWindow(h)
+            time.sleep(0.05)
+            for vk, haut in ((0x12, 0), (0x0D, 0), (0x0D, 2), (0x12, 2)):   # Alt↓ Entrée↓ Entrée↑ Alt↑
+                u32.keybd_event(vk, 0, haut, 0)
+            for _ in range(30):                      # on attend que la taille change (1,5 s max)
+                time.sleep(0.05)
+                if _dim() != avant:
+                    time.sleep(0.25)
+                    break
     except Exception:
         pass
 

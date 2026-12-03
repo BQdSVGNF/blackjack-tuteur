@@ -120,6 +120,14 @@ Une fois un masque modifié, il faut le recopier dans `$MaskSrc` ou `$MadeByArt`
 - v3 : « made by » et logo réduits, F11 et redimensionnement sans bug, 33 outils Network/OSINT complets, chiffrement AES-256, chiffrements classiques.
 - Correctif v3 : 8 apostrophes typographiques remplacées. **Le prochain lancement sur le PC de l'utilisateur doit confirmer que le script démarre.**
 
+## 12. Plein écran dès le lancement
+
+- `lancer_fsociety.bat` : si Windows Terminal (`wt.exe`) est installé, il se relance dedans **en plein écran**
+  (`start "" wt.exe -F --title "fsociety" -d "%~dp0." cmd /c "%~nx0" plein`, puis `exit /b`) ; l'argument `plein`
+  évite la boucle. F11 revient en fenêtre. Même méthode que `fsociety/lancer.bat`.
+- Console classique (pas de WT) : `ui.PLEIN_ECRAN = True` (fsociety.py) → `agrandir_fenetre` maximise puis envoie
+  Alt+Entrée, SEULEMENT pour une vraie `ConsoleWindowClass` visible. Jamais de changement de taille du buffer.
+
 ## 11. Le site dans l'outil (menu 12)
 
 - `assistant-local/site/index.html` : la vitrine 3D (WebGL, Three.js r128 inclus dans `site/three.min.js`, licence MIT
