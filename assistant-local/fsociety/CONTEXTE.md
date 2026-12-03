@@ -120,6 +120,16 @@ Une fois un masque modifié, il faut le recopier dans `$MaskSrc` ou `$MadeByArt`
 - v3 : « made by » et logo réduits, F11 et redimensionnement sans bug, 33 outils Network/OSINT complets, chiffrement AES-256, chiffrements classiques.
 - Correctif v3 : 8 apostrophes typographiques remplacées. **Le prochain lancement sur le PC de l'utilisateur doit confirmer que le script démarre.**
 
+## 13. Clé d'activation (au démarrage)
+
+- `licence.py` : clés hors ligne `FSOC-XXXXX-XXXXX-CCCC` (CCCC = somme de contrôle SHA-256 des 2 premiers blocs,
+  alphabet 32 car. sans I/O/0/1). `generer()`, `valide()`, `lire()`, `sauver()` ; stockée dans
+  `%LOCALAPPDATA%\fsociety\licence.txt`. Vérifiable sans serveur.
+- `ecran_licence()` (fsociety.py), appelé dans `main()` entre l'œil et le menu : si déjà activé → passe direct.
+  Sinon, écran stylé (logo + cadre ACTIVATION) qui affiche une clé proposée ; **taper O** l'utilise, ou **coller** une
+  clé valide. Une ligne vide ne fait rien (robuste : évite qu'une touche de l'œil « glisse » et active toute seule).
+  Vide le tampon clavier (msvcrt / termios) à l'entrée. Demandée une seule fois. Black Jack n'est pas concerné.
+
 ## 12. Plein écran dès le lancement
 
 - `lancer_fsociety.bat` : si Windows Terminal (`wt.exe`) est installé, il se relance dedans **en plein écran**

@@ -21,6 +21,7 @@ import time
 
 import interface as ui
 import logo
+import licence
 import optimisation as opt
 import coffre
 
@@ -1296,6 +1297,66 @@ _SLOGANS = [
 ]
 
 
+def ecran_licence():
+    """Clé d'activation, demandée UNE fois (au premier lancement). Déjà activé → on
+    passe direct. ENTRÉE active avec la clé proposée ; coller une autre clé valide
+    marche aussi. ÉCHAP / 0 → on quitte. Renvoie True si activé."""
+    if licence.lire():                               # déjà activé : rien à faire
+        return True
+    try:                                             # vide le clavier (évite qu'une touche
+        import msvcrt                                # de l'œil « glisse » dans la saisie)
+        while msvcrt.kbhit():
+            msvcrt.getwch()
+    except ImportError:
+        try:
+            import termios
+            termios.tcflush(sys.stdin, termios.TCIFLUSH)
+        except Exception:
+            pass
+    propose = licence.generer()
+    message = ""
+    while True:
+        ui.ecran_defilant()
+        W = _largeur()
+        for l in (_logo(6, 50) or [_centrer(C_FSOC + ui.GRAS + "f" + C_TEXTE + " s o c i e t y", 15)]):
+            _ecrire(l)
+        _ecrire()
+        trait = "─" * min(W - 8, 70)
+        _ecrire(_centrer(C_CADRE + trait, len(trait)))
+        _ecrire(_centrer(C_TITRE + ui.GRAS + "ACTIVATION", 10))
+        _ecrire(_centrer(C_CADRE + trait, len(trait)))
+        _ecrire()
+        _ecrire("  " + C_TEXTE + "Entre ta clé d'activation pour déverrouiller fsociety.")
+        _ecrire("  " + C_DISCRET + "Elle n'est demandée qu'une seule fois, puis gardée sur ce PC.")
+        _ecrire()
+        _ecrire("  " + C_DISCRET + "Ta clé d'activation :")
+        _ecrire("     " + C_NUM + ui.GRAS + propose)
+        _ecrire()
+        _ecrire("  " + C_TEXTE + "Tape " + C_OK + ui.GRAS + "O" + ui.BASE + C_TEXTE
+                + " puis Entrée pour l'utiliser — ou colle une autre clé. " + C_DISCRET + "(0 = quitter)")
+        if message:
+            _ecrire()
+            _ecrire("  " + C_DANGER + message)
+        rep_ = _demander("Ton choix")
+        bas = rep_.lower()
+        if bas in ("0", "q", "quitter", "exit"):
+            return False
+        if bas in ("o", "oui", "y", "yes"):
+            cle = propose
+        elif licence.valide(rep_):
+            cle = rep_
+        else:
+            message = "Tape O pour activer avec la clé ci-dessus, ou colle une clé valide."
+            continue
+        licence.sauver(cle)
+        ui.ecran_defilant()
+        _ecrire()
+        _ecrire("  " + C_OK + ui.GRAS + "✔ fsociety activé. hello, friend.")
+        _ecrire("  " + C_DISCRET + "clé : " + licence.normaliser_jolie(cle))
+        time.sleep(1.2)
+        return True
+
+
 def _accueil():
     """Le lancement, dans le style de fsociety.ps1 : la pluie rouge et blanche,
     « made by CLM » qui se dessine dans la pluie puis fond en gouttes, et les gouttes
@@ -1333,6 +1394,8 @@ def main():
     ui._ecrire("\x1b]0;fsociety\x07")               # titre de la fenêtre
     try:
         if not _accueil():                           # ÉCHAP sur l'œil → on quitte
+            return
+        if not ecran_licence():                      # clé d'activation (une seule fois)
             return
         menu_principal()
     finally:
