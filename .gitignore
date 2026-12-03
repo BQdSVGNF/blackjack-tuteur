@@ -1,3 +1,9 @@
 __pycache__/
 *.pyc
 parametres.json
+# panel admin : la clé PRIVÉE et la base de licences ne vont JAMAIS dans le dépôt
+assistant-local/admin/donnees/
+assistant-local/admin/a_envoyer/
+assistant-local/admin/clients/
+cle_privee.txt
+licences.json

@@ -16,6 +16,8 @@ import random
 import struct
 import zlib
 
+import marque
+
 _ICI = os.path.dirname(os.path.abspath(__file__))
 _CARTE = None                      # (largeur, hauteur, plan_lettres, plan_f)
 DUREE_ENTREE = 2.6                 # secondes
@@ -25,7 +27,7 @@ def _carte():
     global _CARTE
     if _CARTE is None:
         try:
-            with open(os.path.join(_ICI, "logo_fsociety.bin"), "rb") as f:
+            with open(os.path.join(_ICI, marque.M["logo"]), "rb") as f:
                 brut = f.read()
             if brut[:4] != b"FSL1":
                 raise ValueError("format")
@@ -480,6 +482,32 @@ SLANT = [
     '/_/ /____/\\____/\\___/_/\\___/\\__/\\__, /  ',
     '                               /____/   ',
 ]
+
+# Les mêmes polices pour la marque X4LT (le « X » joue le rôle du « f » rouge)
+SANG_X4LT = [
+    '▒██   ██▒  ██▓  ██▓  ██▓  ▄▄▄█████▓',
+    '▒▒ █ █ ▒░ ▓██▒  ██▒ ▓██▒  ▓  ██▒ ▓▒',
+    '░░  █   ░ ▒██░  ██░ ▒██░  ▒ ▓██░ ▒░',
+    ' ░ █ █ ▒  ░██▄▄▄██▓ ▒██░  ░ ▓██▓ ░ ',
+    '▒██▒ ▒██▒  ▀▀▀▀▀██▒ ░██████▒▒██▒ ░ ',
+    '▒▒ ░ ░▓ ░       ██░ ░ ▒░▓  ░▒ ░░   ',
+    '░░   ░▒ ░       ▒▓░ ░ ░ ▒  ░  ░    ',
+    ' ░    ░         ░▒    ░ ░   ░      ',
+    ' ░    ░          ░      ░  ░       ',
+    '                                   ',
+]
+SLANT_X4LT = [
+    '   _  ____ __  __  ______',
+    '  | |/ / // / / / /_  __/',
+    '  |   / // /_/ /   / /   ',
+    ' /   /__  __/ /___/ /    ',
+    '/_/|_| /_/ /_____/_/     ',
+    '                         ',
+]
+COL_F_SANG, COL_F_SLANT = 8, 7                   # largeur de la lettre rouge (le « f »)
+if marque.ID == "x4lt":
+    SANG, SLANT = SANG_X4LT, SLANT_X4LT
+    COL_F_SANG, COL_F_SLANT = 9, 6
 
 _POIDS = {"█": 1.0, "▄": 1.0, "▀": 1.0, "▐": 1.0, "▌": 1.0, "▓": 0.78, "▒": 0.55, "░": 0.32}
 _ORDRE_SANG = "░▒▓█"

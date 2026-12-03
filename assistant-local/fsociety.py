@@ -22,10 +22,15 @@ import time
 import interface as ui
 import logo
 import licence
+import marque
+import pirate
 import optimisation as opt
 import coffre
 
 WINDOWS = os.name == "nt"
+NOM = marque.NOM                                 # « fsociety » ou « X4LT » (marque.json)
+X4LT = marque.ID == "x4lt"
+_SCRIPT = os.path.basename(os.path.abspath(__file__))
 
 # ---------- Palette « pro » : bleu nuit + cyan glacé ----------
 C_TITRE = ui._txt(120, 220, 255)
@@ -41,7 +46,7 @@ C_NUM = ui._txt(130, 200, 255)
 # Le choix est rangé dans %LOCALAPPDATA%\fsociety\theme.txt : fsociety.ps1 le lit
 # aussi (et on le lui passe avec -Palette quand on le lance d'ici).
 THEMES = {
-    "rouge":  {"nom": "Rouge fsociety", "desc": "noir, rouge, blanc · Mr. Robot",
+    "rouge":  {"nom": "Rouge " + NOM, "desc": "noir, rouge, blanc · Mr. Robot",
                "titre": (255, 95, 110), "texte": (232, 232, 232), "discret": (130, 130, 130),
                "cadre": (170, 10, 30), "num": (235, 20, 45), "accent": (235, 20, 45),
                "ombre": (90, 6, 18), "fond": (0, 0, 0), "iris": ((255, 58, 70), (60, 0, 8)),
@@ -80,8 +85,7 @@ THEME = THEME_DEFAUT
 
 
 def _fichier_theme():
-    base = os.environ.get("LOCALAPPDATA") or os.path.join(os.path.expanduser("~"), ".config")
-    return os.path.join(base, "fsociety", "theme.txt")
+    return os.path.join(marque.dossier_donnees(), "theme.txt")
 
 
 def _lire_theme():
@@ -95,7 +99,7 @@ def _lire_theme():
 
 # Style du logo : « dollar » (en $, comme fsociety.ps1), « sang » (police qui dégouline),
 # « blocs » (demi-blocs en relief). Rangé dans logo.txt, à côté de theme.txt.
-STYLES_LOGO = [("dollar", "$ fsociety", "gros logo en caractères $"),
+STYLES_LOGO = [("dollar", "$ " + NOM, "gros logo en caractères $"),
                ("sang", "Sanglant", "police qui dégouline de sang"),
                ("blocs", "Blocs", "logo plein, en relief")]
 STYLE_LOGO = "dollar"
@@ -221,7 +225,7 @@ def _logo(lignes_max, largeur_pref):
         if _largeur() - 4 < len(logo.SLANT[0]) or lignes_max < len(logo.SLANT):
             return []
         return [_centrer(l, len(logo.SLANT[0]))
-                for l in logo.lignes_figlet(logo.SLANT, th["accent"], th["fond"], col_f=7)]
+                for l in logo.lignes_figlet(logo.SLANT, th["accent"], th["fond"], col_f=logo.COL_F_SLANT)]
     tc = logo.taille(_largeur() - 4, lignes_max, largeur_pref)
     if not tc:
         return []
@@ -493,7 +497,7 @@ def booster():
         if apres == classe:
             _ecrire("  " + C_OK + f"« {nom} » est maintenant en priorité {'normale' if normal else 'haute'} ✓")
         else:
-            _ecrire("  " + C_ALERTE + "Windows a refusé (il faut parfois lancer fsociety en administrateur).")
+            _ecrire("  " + C_ALERTE + "Windows a refusé (il faut parfois lancer " + NOM + " en administrateur).")
         _pause()
 
 
@@ -547,7 +551,7 @@ def materiel():
         _ecrire("  " + C_OK + "› " + C_TEXTE + t)
     _ecrire()
     _ecrire("  " + C_ALERTE + "Débrider la carte (BIOS modifié, tension forcée) : déconseillé — risque de")
-    _ecrire("  " + C_ALERTE + "la griller, perte de garantie, gain faible. fsociety ne le fera pas.")
+    _ecrire("  " + C_ALERTE + "la griller, perte de garantie, gain faible. " + NOM + " ne le fera pas.")
     _pause()
 
 
@@ -853,9 +857,10 @@ _fsoc_intro_vue = False                          # l'intro (pluie + « made by C
 def _chemin_fsociety():
     """fsociety.ps1 : le dossier « fsociety » livré à côté, sinon la copie
     installée par son installer.bat (%LOCALAPPDATA%\\fsociety)."""
-    candidats = [os.path.join(_DOSSIER, "fsociety", "fsociety.ps1")]
+    d = marque.M["dossier"]
+    candidats = [os.path.join(_DOSSIER, d, d + ".ps1"), os.path.join(_DOSSIER, "fsociety", "fsociety.ps1")]
     if os.environ.get("LOCALAPPDATA"):
-        candidats.append(os.path.join(os.environ["LOCALAPPDATA"], "fsociety", "fsociety.ps1"))
+        candidats.append(os.path.join(os.environ["LOCALAPPDATA"], d, d + ".ps1"))
     return next((c for c in candidats if os.path.isfile(c)), None)
 
 
@@ -864,7 +869,7 @@ def _apres_fsociety():
     fenêtre, et on jette les touches restées dans le tampon."""
     if WINDOWS:
         os.system("")                            # mode ANSI réactivé (au cas où)
-    ui._ecrire(ui.RESET + "\x1b[?25h\x1b]0;fsociety\x07")
+    ui._ecrire(ui.RESET + "\x1b[?25h\x1b]0;" + marque.M["titre_fenetre"] + "\x07")
     try:
         import msvcrt
         while msvcrt.kbhit():
@@ -883,7 +888,8 @@ def reseau_osint():
     ps = shutil.which("pwsh") or shutil.which("powershell")
     if not script or not ps:
         if not script:
-            _ecrire("  " + C_DANGER + "fsociety.ps1 introuvable : le dossier « fsociety » doit être à côté de fsociety.py.")
+            _ecrire("  " + C_DANGER + marque.M["dossier"] + ".ps1 introuvable : le dossier « " + marque.M["dossier"]
+                    + " » doit être à côté de " + _SCRIPT + ".")
         else:
             _ecrire("  " + C_DANGER + "PowerShell introuvable sur ce PC.")
         _pause()
@@ -988,7 +994,7 @@ def optimiseur():
             _windows_seulement()
             continue
         if not os.path.isfile(os.path.join(_DOSSIER_OPT, "fermer.ps1")):
-            _ecrire("  " + C_DANGER + "Le dossier « optimiseur » doit être à côté de fsociety.py.")
+            _ecrire("  " + C_DANGER + "Le dossier « optimiseur » doit être à côté de " + _SCRIPT + ".")
             _pause()
             continue
         if c == "1":
@@ -1008,10 +1014,10 @@ def optimiseur():
 def ouvrir_site():
     """Ouvre site/index.html dans le navigateur par défaut (la 3D est incluse :
     three.min.js est dans le même dossier, pas besoin d'Internet)."""
-    _entete("SITE FSOCIETY · la vitrine 3D")
+    _entete("SITE " + NOM.upper() + " · la vitrine 3D")
     page = os.path.join(_DOSSIER, "site", "index.html")
     if not os.path.isfile(page):
-        _ecrire("  " + C_DANGER + "Le dossier « site » doit être à côté de fsociety.py.")
+        _ecrire("  " + C_DANGER + "Le dossier « site » doit être à côté de " + _SCRIPT + ".")
         _pause()
         return
     try:
@@ -1080,7 +1086,7 @@ _ENTREES = [
     ("9", "Network & OSINT", "34 outils · made by CLM", "34 outils · by CLM"),
     ("10", "Thème", "couleurs, logo et œil", "couleurs, logo, œil"),
     ("11", "Optimiseur (mode jeu)", "fermer les applis, services", "applis + services"),
-    ("12", "Site fsociety", "la vitrine 3D dans ton navigateur", "vitrine 3D"),
+    ("12", "Site " + NOM, "la vitrine 3D dans ton navigateur", "vitrine 3D"),
     ("0", "Quitter", "", ""),
 ]
 
@@ -1116,7 +1122,10 @@ def _menu_statique():
     while True:
         _entete("", grand=True)
         _menu_items([(n, t, d) + ((C_FSOC + ui.GRAS,) if n == "9" else ()) for n, t, d, _ in _ENTREES])
-        if not _lancer(_demander("Ton choix")):
+        c = _demander("Ton choix")
+        if licence_coupee():
+            return
+        if not _lancer(c):
             return
 
 
@@ -1130,7 +1139,7 @@ def _logo_anime(tc):
     cle = (tc, THEME, STYLE_LOGO)
     if cle not in _LOGOS:
         if STYLE_LOGO == "sang":
-            _LOGOS[cle] = logo.FigletAnime(logo.SANG, th["accent"], th["fond"], col_f=8)
+            _LOGOS[cle] = logo.FigletAnime(logo.SANG, th["accent"], th["fond"], col_f=logo.COL_F_SANG)
         else:
             _LOGOS[cle] = logo.LogoAnime(tc, th["accent"], C_OMBRE, th["fond"])
     return _LOGOS[cle]
@@ -1151,16 +1160,22 @@ def _disposition(W, H):
     deux = W >= 72                                 # 2 colonnes (avec descriptions dès 112)
     boite = 2 + ((len(_ENTREES) + 1) // 2 if deux else len(_ENTREES))
     lignes_logo = H - 5 - boite                     # marge, signature, vide, boîte, vide, saisie
+    pc = pr = 0
+    if X4LT and pirate.disponible() and W >= 110 and lignes_logo >= 12:
+        pc, pr = pirate.taille(min(W // 3, 90), lignes_logo)   # le pirate à gauche du logo
+    place = W - 4 - (pc + 4 if pc else 0)
     if STYLE_LOGO == "sang":                       # police à taille fixe (62 × 10)
-        ok = lignes_logo >= len(logo.SANG) and W - 4 >= len(logo.SANG[0])
+        ok = lignes_logo >= len(logo.SANG) and place >= len(logo.SANG[0])
         tc = len(logo.SANG[0]) if ok else 0
-        haut_logo = len(logo.SANG) if ok else 1
+        h_logo = len(logo.SANG) if ok else 1
     else:
-        tc = logo.taille(min(W - 4, 120), lignes_logo, 120) if lignes_logo >= 4 else 0
-        haut_logo = logo._dims(tc)[2] if tc else 1
+        tc = logo.taille(min(place, 120), lignes_logo, 120) if lignes_logo >= 4 else 0
+        h_logo = logo._dims(tc)[2] if tc else 1
+    haut_logo = max(h_logo, pr)
     total = 1 + haut_logo + 2 + boite + 2
     y0 = max((H - total) // 2, 0)                  # tout le bloc centré verticalement
-    return {"deux": deux, "tc": tc, "y_logo": y0 + 1, "haut_logo": haut_logo,
+    return {"deux": deux, "tc": tc, "y_logo": y0 + 1, "haut_logo": haut_logo, "h_logo": h_logo,
+            "pirate": (pc, pr) if pc else None,
             "y_sig": y0 + 1 + haut_logo, "y_boite": y0 + 3 + haut_logo, "boite": boite,
             "y_saisie": min(y0 + 4 + haut_logo + boite, H - 1)}
 
@@ -1229,16 +1244,29 @@ def _boite_menu(grille, W, d, reveal=1.0):
 
 def _image_menu(W, H, d, t, entree, glitch, texte, message):
     grille = [[(" ", None, None) for _ in range(W)] for _ in range(H)]
+    x0 = (W - d["tc"]) // 2
+    y_l = d["y_logo"]
+    if d.get("pirate"):                              # X4LT : le pirate à gauche, le logo à droite
+        pc, pr = d["pirate"]
+        xp = (W - (pc + 4 + d["tc"])) // 2
+        x0 = xp + pc + 4
+        y_l = d["y_logo"] + (d["haut_logo"] - d["h_logo"]) // 2
+        th = THEMES[THEME]
+        for i, row in enumerate(pirate.cellules(pc, pr, t, th["accent"], min(1.0, entree * 1.6), glitch)):
+            y = d["y_logo"] + (d["haut_logo"] - pr) // 2 + i
+            if 0 <= y < H:
+                grille[y][xp:xp + len(row)] = row
+                grille[y] = grille[y][:W]
     if d["tc"]:
-        x0 = (W - d["tc"]) // 2
         for i, row in enumerate(_cellules_logo(d["tc"], t, entree, glitch)):
-            y = d["y_logo"] + i
+            y = y_l + i
             if 0 <= y < H:
                 grille[y][x0:x0 + len(row)] = row
                 grille[y] = grille[y][:W]
     else:
-        _poser(grille, d["y_logo"], (W - 15) // 2, "f", C_FSOC + ui.GRAS)
-        _poser(grille, d["y_logo"], (W - 15) // 2 + 1, " s o c i e t y", C_TEXTE)
+        espace = " ".join(NOM)
+        _poser(grille, d["y_logo"], (W - len(espace)) // 2, espace[0], C_FSOC + ui.GRAS)
+        _poser(grille, d["y_logo"], (W - len(espace)) // 2 + 1, espace[1:], C_TEXTE)
     # signature (elle se tape pendant l'entrée)
     sig_a, sig_b = "nettoyer · optimiser · protéger · réseau  ─  ", "made by CLM"
     n = len(sig_a) + len(sig_b)
@@ -1252,7 +1280,7 @@ def _image_menu(W, H, d, t, entree, glitch, texte, message):
     # la saisie (on dessine nous-mêmes ce qu'on tape : il reste toujours visible)
     if entree >= 0.9:
         y = d["y_saisie"]
-        invite = "  fsociety ▸ "
+        invite = "  " + NOM + " ▸ "
         _poser(grille, y, 0, invite, C_FSOC + ui.GRAS)
         place = max(W - len(invite) - 2, 1)
         vis = texte[-place:]
@@ -1328,6 +1356,8 @@ def menu_principal():
         premiere = False
         if c is None:                                # animation impossible : menu classique
             return _menu_statique()
+        if licence_coupee():                         # bloquée en direct par l'admin
+            return
         if not _lancer(c):
             return
 
@@ -1344,21 +1374,17 @@ MADE_BY = [
 
 _SLOGANS = [
     "hello, friend.",
-    "NOUS SOMMES FSOCIETY.",
+    "NOUS SOMMES " + NOM.upper() + ".",
     "TON PC N'A PLUS DE SECRETS.",
     "JE VOIS TOUT CE QUI ENCOMBRE TON PC.",
     "JE SURVEILLE CHAQUE OCTET.",
 ]
 
 
-def ecran_licence():
-    """Clé d'activation, demandée UNE fois (au premier lancement). Déjà activé → on
-    passe direct. ENTRÉE active avec la clé proposée ; coller une autre clé valide
-    marche aussi. ÉCHAP / 0 → on quitte. Renvoie True si activé."""
-    if licence.lire():                               # déjà activé : rien à faire
-        return True
-    try:                                             # vide le clavier (évite qu'une touche
-        import msvcrt                                # de l'œil « glisse » dans la saisie)
+def _vider_clavier():
+    """Vide le clavier (évite qu'une touche de l'œil « glisse » dans la saisie)."""
+    try:
+        import msvcrt
         while msvcrt.kbhit():
             msvcrt.getwch()
     except ImportError:
@@ -1367,48 +1393,88 @@ def ecran_licence():
             termios.tcflush(sys.stdin, termios.TCIFLUSH)
         except Exception:
             pass
-    propose = licence.generer()
-    message = ""
+
+
+def _ecran_activation_titre(sous_titre="ACTIVATION"):
+    ui.ecran_defilant()
+    W = _largeur()
+    espace = " ".join(NOM)
+    for l in (_logo(6, 50) or [_centrer(C_FSOC + ui.GRAS + espace[0] + C_TEXTE + espace[1:], len(espace))]):
+        _ecrire(l)
+    _ecrire()
+    trait = "─" * min(W - 8, 70)
+    _ecrire(_centrer(C_CADRE + trait, len(trait)))
+    _ecrire(_centrer(C_TITRE + ui.GRAS + sous_titre, len(sous_titre)))
+    _ecrire(_centrer(C_CADRE + trait, len(trait)))
+    _ecrire()
+
+
+def ecran_licence():
+    """Licence donnée par l'admin (panel X4LT) : 1 clé = 1 PC, durée choisie par l'admin.
+    Déjà activé sur ce PC → on passe direct (et on se signale au panel en arrière-plan).
+    Sinon on demande la clé ; l'outil trouve le panel sur le Wi-Fi tout seul, ou on tape
+    son adresse (A). 0 → on quitte. Renvoie True si la licence est bonne."""
+    ok, info = licence.etat_local()
+    if ok:
+        licence.demarrer_suivi()
+        return True
+    _vider_clavier()
+    message = {"expiree": "Ta licence a expiré. Demande une nouvelle clé à l'admin.",
+               "autre_pc": "La licence enregistrée n'est pas pour ce PC : il faut une nouvelle clé.",
+               }.get(info, "")
+    adresse = None
+    ex = licence.marque.M["prefixe"] + "-XXXXX-XXXXX-XXXXX-XXXX"
     while True:
-        ui.ecran_defilant()
-        W = _largeur()
-        for l in (_logo(6, 50) or [_centrer(C_FSOC + ui.GRAS + "f" + C_TEXTE + " s o c i e t y", 15)]):
-            _ecrire(l)
+        _ecran_activation_titre()
+        _ecrire("  " + C_TEXTE + "Colle la clé de licence que l'admin t'a donnée.")
+        _ecrire("  " + C_DISCRET + "Format : " + ex + "  ·  1 clé = 1 PC")
         _ecrire()
-        trait = "─" * min(W - 8, 70)
-        _ecrire(_centrer(C_CADRE + trait, len(trait)))
-        _ecrire(_centrer(C_TITRE + ui.GRAS + "ACTIVATION", 10))
-        _ecrire(_centrer(C_CADRE + trait, len(trait)))
-        _ecrire()
-        _ecrire("  " + C_TEXTE + "Entre ta clé d'activation pour déverrouiller fsociety.")
-        _ecrire("  " + C_DISCRET + "Elle n'est demandée qu'une seule fois, puis gardée sur ce PC.")
-        _ecrire()
-        _ecrire("  " + C_DISCRET + "Ta clé d'activation :")
-        _ecrire("     " + C_NUM + ui.GRAS + propose)
-        _ecrire()
-        _ecrire("  " + C_TEXTE + "Tape " + C_OK + ui.GRAS + "O" + ui.BASE + C_TEXTE
-                + " puis Entrée pour l'utiliser — ou colle une autre clé. " + C_DISCRET + "(0 = quitter)")
+        _ecrire("  " + C_DISCRET + licence.VIE_PRIVEE)
+        if adresse:
+            _ecrire("  " + C_DISCRET + "Panel : " + C_TEXTE + adresse)
+        _ecrire("  " + C_DISCRET + "[A] taper l'adresse du panel   ·   0 = quitter")
         if message:
             _ecrire()
             _ecrire("  " + C_DANGER + message)
-        rep_ = _demander("Ton choix")
-        bas = rep_.lower()
+        rep_ = _demander("Ta clé")
+        bas = rep_.lower().strip()
         if bas in ("0", "q", "quitter", "exit"):
             return False
-        if bas in ("o", "oui", "y", "yes"):
-            cle = propose
-        elif licence.valide(rep_):
-            cle = rep_
-        else:
-            message = "Tape O pour activer avec la clé ci-dessus, ou colle une clé valide."
+        if bas == "a":
+            adresse = _demander("Adresse du panel (ex : 192.168.1.20 ou 192.168.1.20:8765)").strip() or None
+            message = ""
             continue
-        licence.sauver(cle)
-        ui.ecran_defilant()
+        if "@" in rep_:                                  # « CLÉ@adresse » collé d'un coup
+            rep_, adresse = rep_.split("@", 1)
+            adresse = adresse.strip() or None
+        if not licence.normaliser(rep_):
+            message = licence.ERREURS["format"] if rep_.strip() else ""
+            continue
         _ecrire()
-        _ecrire("  " + C_OK + ui.GRAS + "✔ fsociety activé. hello, friend.")
-        _ecrire("  " + C_DISCRET + "clé : " + licence.normaliser_jolie(cle))
-        time.sleep(1.2)
+        _ecrire("  " + C_DISCRET + "Connexion au panel de l'admin…")
+        ok, r = licence.activer(rep_, adresse)
+        if not ok:
+            message = licence.ERREURS.get(r, r)
+            if r == "injoignable":
+                message += "  [A] pour taper son adresse."
+            continue
+        _ecran_activation_titre("ACTIVÉ")
+        _ecrire("  " + C_OK + ui.GRAS + "✔ " + licence.marque.NOM + " est activé sur ce PC. hello, friend.")
+        _ecrire("  " + C_DISCRET + "clé : " + r["cle"] + "  ·  licence " + licence.texte_fin(r))
+        licence.demarrer_suivi()
+        time.sleep(1.6)
         return True
+
+
+def licence_coupee():
+    """L'admin a bloqué la clé en direct (ou elle a expiré) : on prévient et on quitte."""
+    if not licence.ETAT["bloquee"]:
+        return False
+    _ecran_activation_titre("LICENCE")
+    _ecrire("  " + C_DANGER + ui.GRAS + licence.ETAT["message"])
+    _ecrire()
+    _demander("Entrée pour quitter")
+    return True
 
 
 def _accueil():
@@ -1419,14 +1485,14 @@ def _accueil():
     t = ui._Taille()
     if not (ui.ANIMATIONS and sys.stdout.isatty() and t.columns >= 60 and t.lines >= 20):
         return True                                  # pas d'animation possible : direct au menu
-    ui.TEXTE_ENTREE = "entrer dans fsociety"
+    ui.TEXTE_ENTREE = "entrer dans " + NOM
     r = None
     if STYLE_OEIL == "fenetre":                     # l'œil dans sa propre fenêtre (comme la vidéo)
-        r = ui.accueil_fenetre("fsociety", slogans=_SLOGANS, signature=MADE_BY)
+        r = ui.accueil_fenetre(NOM, slogans=_SLOGANS, signature=MADE_BY)
         if r is False:
             return False
     if r is None:                                    # pas de fenêtre possible : l'œil du terminal
-        if not ui._accueil_oeil("fsociety", slogans=_SLOGANS, pluie=STYLE_OEIL != "fenetre",
+        if not ui._accueil_oeil(NOM, slogans=_SLOGANS, pluie=STYLE_OEIL != "fenetre",
                                 signature=MADE_BY if STYLE_OEIL != "fenetre" else None):
             return False
     _bienvenue()
@@ -1453,7 +1519,7 @@ def main():
     STYLE_LOGO = _lire_style_logo()
     ui.PLEIN_ECRAN = True                         # console classique : plein écran dès le début
     ui.initialiser()
-    ui._ecrire("\x1b]0;fsociety\x07")               # titre de la fenêtre
+    ui._ecrire("\x1b]0;" + marque.M["titre_fenetre"] + "\x07")               # titre de la fenêtre
     try:
         if not _accueil():                           # ÉCHAP sur l'œil → on quitte
             return

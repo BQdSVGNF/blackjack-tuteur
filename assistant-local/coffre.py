@@ -82,7 +82,7 @@ def dechiffrer_octets(conteneur, mot_de_passe):
     if len(conteneur) < TAILLE_ENTETE + 32:
         raise ValueError("Fichier trop court : ce n'est pas un coffre valide.")
     if conteneur[:8] not in (MAGIC, MAGIC_ANCIEN):
-        raise ValueError("Ce n'est pas un fichier du coffre fsociety (.fsoc).")
+        raise ValueError("Ce n'est pas un fichier du coffre (.fsoc).")
     iterations = int.from_bytes(conteneur[8:12], "big")
     sel = conteneur[12:28]
     nonce = conteneur[28:44]

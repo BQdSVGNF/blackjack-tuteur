@@ -248,7 +248,7 @@ class Oeil:
         g = [row[:] for row in self.skin]
         sy, cyw = math.sin(yaw), math.cos(yaw)
         sp, cp = math.sin(pitch), math.cos(pitch)
-        sin_a, cos_a = self.sin_a, self.cos_a
+        sin_a = self.sin_a
         pf = max(0.10, min(0.97, 0.47 * pupille))   # pupille (fraction du rayon de l'iris)
         sqrt, atan2, hyp = math.sqrt, math.atan2, math.hypot
         # centre de l'iris à l'écran (pour les reflets) : direction du regard
@@ -259,7 +259,7 @@ class Oeil:
         h2 = (icx + 0.56 * rp, icy + 0.34 * rp, max(0.14 * rp, 0.9 * cw))
         k = max(ouv, 0.0) / 0.88                    # 1 = ouvert normalement
         lev = pitch * 0.22 * Ho                     # la paupière haute suit le regard
-        cDOL, cAND, c8, cW, cM, cS, cAT = G["$"], G["&"], G["8"], G["W"], G["M"], G["S"], G["@"]
+        cDOL, cAND, c8, cW, cM, cS = G["$"], G["&"], G["8"], G["W"], G["M"], G["S"]
         GH = (G["@"], G["#"], G["&"], G["M"], G["@"], G["W"])
         pi2 = 6.283185307
         Lx, Ly, Lz = -0.36, -0.46, 0.81              # lumière (en haut à gauche, devant)

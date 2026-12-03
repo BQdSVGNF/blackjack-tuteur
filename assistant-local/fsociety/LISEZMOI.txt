@@ -10,6 +10,15 @@ INSTALLATION
 
   Sans installer : double-clic directement sur  lancer.bat
 
+LICENCE (menu fsociety)
+  - Au premier lancement de lancer_fsociety.bat, colle la cle que l'admin t'a
+    donnee (FSOC-XXXXX-XXXXX-XXXXX-XXXX). 1 cle = 1 PC.
+  - Sur le meme Wi-Fi que le panel de l'admin, l'outil le trouve tout seul.
+    Sinon : touche A pour taper l'adresse du panel (ou colle CLE@adresse).
+  - Ensuite plus rien a faire. Si le panel est eteint, la licence marche quand
+    meme jusqu'a sa date de fin.
+  - Envoye au panel : la cle, une empreinte anonyme du PC et la version. C'est tout.
+
 PLEIN ECRAN / FENETRE
   - Le tool s'ouvre en plein ecran.
   - F11 (ou Alt+Entree) : passe en fenetre, puis F11 pour revenir en plein ecran.

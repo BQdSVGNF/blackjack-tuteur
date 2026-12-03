@@ -120,6 +120,50 @@ Une fois un masque modifié, il faut le recopier dans `$MaskSrc` ou `$MadeByArt`
 - v3 : « made by » et logo réduits, F11 et redimensionnement sans bug, 33 outils Network/OSINT complets, chiffrement AES-256, chiffrements classiques.
 - Correctif v3 : 8 apostrophes typographiques remplacées. **Le prochain lancement sur le PC de l'utilisateur doit confirmer que le script démarre.**
 
+## 17. Deux marques : fsociety et X4LT (même code)
+
+- `marque.py` lit `marque.json` (à côté) : `{"id": "fsociety"}` ou `{"id": "x4lt"}` ; sans fichier → fsociety.
+  Donne `NOM`, `ID`, le dossier de données (`%LOCALAPPDATA%\fsociety` ou `\X4LT`), le préfixe des clés
+  (`FSOC` / `X4LT`), le fichier du logo. `fsociety.py` utilise `NOM` partout où le nom s'affiche.
+- X4LT : logo `logo_x4lt.bin` (lettres bulles, le X en rouge), polices `SANG_X4LT` / `SLANT_X4LT` dans `logo.py`,
+  le **pirate** (`pirate.py` + `pirate_x4lt.bin`, en braille 2×4 points, œil rouge qui pulse) à gauche du logo
+  du menu si la fenêtre fait ≥ 110 colonnes. Tout est généré par `dev/mkmarque_x4lt.py` depuis
+  `dev/x4lt_source.jpg` (aussi `dev/mask_x4lt.txt` pour le .ps1 et `x4lt.ico`).
+- `dev/construire_zips.py SORTIE CLE_PRIVEE` fabrique `fsociety.zip`, `X4LT.zip` (fichiers renommés :
+  `X4LT.py`, `lancer_X4LT.bat`, dossier `X4LT/` avec `X4LT.ps1` dont le masque du logo est remplacé, site
+  avec le pirate ; « fsociety » → « X4LT » dans les .ps1/.bat/.txt/.html) et `X4LT_panel_admin.zip`.
+  Même périmètre légal dans les deux marques (aucune recherche de personnes).
+
+## 16. Licences signées + panel admin connecté
+
+- `ed25519_pur.py` : Ed25519 en Python pur (RFC 8032, testé sur le vecteur officiel et croisé avec `cryptography`).
+- `licence.py` (client) : clés `PREFIXE-XXXXX-XXXXX-XXXXX-CCCC` (75 bits + contrôle). Activation = POST
+  `/api/activer` au panel {clé, empreinte anonyme du PC (SHA-256 du MachineGuid), version, marque} → jeton signé
+  {clé, marque, pc, fin, panels} gardé dans `<dossier>\licence.json`. Vérifié hors ligne avec la clé publique de
+  `config_licence.json`. Suivi toutes les 90 s (`/api/verifier`) : bloquée/expirée/autre PC → jeton effacé,
+  `licence_coupee()` arrête le menu. Panel éteint → marche jusqu'à la date de fin.
+- Le panel est trouvé : adresse saisie (touche A ou `CLÉ@adresse`), adresses de `licence.json` / du jeton /
+  de `config_licence.json`, puis diffusion UDP `X4LT?PANEL` sur le port+1 (même Wi-Fi).
+- `admin/panel.py` : base `donnees/licences.json`, clé privée `donnees/cle_privee.txt` (JAMAIS dans git :
+  `.gitignore`), ThreadingHTTPServer 0.0.0.0:8765 + réponse UDP 8766, 40 requêtes/min/IP, corps ≤ 4 Ko, aucun
+  journal ni IP stockée. Menu : créer (durée qui démarre à l'activation), liste, en direct, bloquer, prolonger,
+  libérer le PC, supprimer, activer ce PC, préparer les zips (met clé publique + adresses dans les zips clients),
+  réglages. `--serveur-seul` pour les tests (`X4LT_PANEL_DONNEES` = autre dossier de données).
+- Les anciennes clés `FSOC-XXXXX-XXXXX-CCCC` (falsifiables) ne sont plus acceptées.
+
+## 15. L'œil dans SA fenêtre (style « fenêtre », par défaut)
+
+- `oeil_fenetre.py` (tkinter, livré avec Python) : fenêtre plein écran, ~168 colonnes de petits glyphes presque
+  carrés (police mesurée pour que la case ≈ largeur/168, hauteur = 1,24 × largeur), comme « Eye - Crimson ».
+- Globe 3D : normale de sphère tournée par (yaw, pitch) vers le curseur (`winfo_pointerxy`, même hors fenêtre),
+  iris en texture polaire (rayons rouges, couronne, bande blanche), limbe noir, sclère tramée éclairée,
+  reflets, paupières (ouverture 0,88), clignements, menace (pupille qui se rétracte, [CLOSE]), parasites RVB,
+  pluie qui dévoile l'œil, ENTRÉE = la pupille avale l'écran. ~15–18 ms par image à 1920×1080.
+- Rendu : chaque case = code (glyphe × couleur) ; une ligne = 1 objet texte du Canvas PAR couleur, découpé avec
+  `str.translate`, mis à jour seulement s'il change.
+- `interface.accueil_fenetre()` : pluie + « made by CLM » dans le terminal (`_intro_pluie(sans_oeil=True)`), puis
+  la fenêtre, puis on rend le clavier à la console. Pas de tkinter / pas d'écran → l'œil « encre » du terminal.
+
 ## 14. Œil « encre » (par défaut) : l'œil de la vidéo TikTok de référence
 
 - Style choisi dans Thème (menu 10, choix 9 « encre » / 10 « réaliste »), rangé dans `%LOCALAPPDATA%\fsociety\oeil.txt`.
@@ -140,7 +184,7 @@ Une fois un masque modifié, il faut le recopier dans `$MaskSrc` ou `$MadeByArt`
   6 s après le dernier mouvement. Rien n'est enregistré. Cache des yeux au pas de 0,5 case.
 - Coût : ~2–3 ms par image à 120×30, ~8–16 ms à 212×54 (la peau : ~10–30 ms, une seule fois).
 
-## 13. Clé d'activation (au démarrage)
+## 13. Clé d'activation (au démarrage) — remplacée par le § 16
 
 - `licence.py` : clés hors ligne `FSOC-XXXXX-XXXXX-CCCC` (CCCC = somme de contrôle SHA-256 des 2 premiers blocs,
   alphabet 32 car. sans I/O/0/1). `generer()`, `valide()`, `lire()`, `sauver()` ; stockée dans

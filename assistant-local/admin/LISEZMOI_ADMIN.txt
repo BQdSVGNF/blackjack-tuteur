@@ -1,0 +1,48 @@
+X4LT · PANEL ADMIN — les licences de fsociety et X4LT
+=====================================================
+
+!! Ce dossier contient TA CLÉ PRIVÉE (donnees\cle_privee.txt). C'est elle qui signe les
+!! licences. Ne donne JAMAIS ce dossier ni ce fichier à personne. Garde une copie sur une clé USB.
+
+Lancer : double-clic sur lancer_panel.bat (il faut Python, comme pour l'outil).
+
+La première fois, Windows demande « Autoriser Python sur les réseaux privés ? » → Autoriser.
+(Sinon les PC du Wi-Fi ne peuvent pas joindre le panel.) Le Wi-Fi doit être en réseau « Privé ».
+
+CE QUE TU PEUX FAIRE
+  1  Créer une licence : fsociety ou X4LT, durée 1 j / 7 j / 30 j / 90 j / 1 an / à vie / autre
+     (ex : 12h, 3j, 45, 2an). La durée commence quand la personne ACTIVE la clé.
+     La clé est copiée dans le presse-papiers : colle-la à la personne.
+  2  Liste des licences : en ligne / hors ligne / pas activée / bloquée / expirée, date de fin.
+  3  En direct : qui utilise l'outil MAINTENANT (rafraîchi chaque seconde). [B] = bloquer.
+  4  Bloquer / débloquer : l'outil de la personne est coupé à son prochain contact (90 s max).
+  5  Prolonger : ajouter du temps, ou passer à vie.
+  6  Libérer le PC : la même clé pourra être activée sur un autre PC (l'ancien est coupé).
+  7  Supprimer une licence.
+  8  Activer CE PC : une licence à vie pour toi, installée directement.
+  9  Préparer les zips à envoyer : met l'adresse de ton panel dans fsociety.zip et X4LT.zip
+     (dossier a_envoyer). C'est CES zips-là qu'il faut envoyer aux gens.
+ 10  Réglages : port, adresse Internet, nouvelle paire de clés.
+
+1 CLÉ = 1 PC
+  La clé se lie au premier PC qui l'active. Si quelqu'un copie l'outil (ou le fichier de
+  licence) sur un autre PC, ça ne marche pas : il lui faut une nouvelle clé (menu 1),
+  ou tu libères l'ancien PC (menu 6).
+
+COMMENT LES OUTILS TROUVENT LE PANEL
+  · Même Wi-Fi : tout seuls (petit message sur le réseau local), rien à faire.
+  · Sinon : l'adresse mise dans les zips (menu 9), ou la personne tape l'adresse
+    (touche A sur l'écran d'activation), ou elle colle CLÉ@adresse.
+  · Depuis Internet (pas le même Wi-Fi) : ouvre le port TCP 8765 sur ta box vers ce PC,
+    et mets ton IP publique (ou un nom DynDNS) dans Réglages, puis refais le menu 9.
+
+PANEL ÉTEINT ?
+  Les licences déjà activées continuent de marcher jusqu'à leur date de fin.
+  Il faut le panel allumé seulement pour ACTIVER une nouvelle clé, et pour voir / bloquer
+  en direct.
+
+CE QUI EST ENVOYÉ PAR LES OUTILS
+  La clé, une empreinte anonyme du PC (un hachage, pas son nom) et la version. C'est tout.
+  Le panel ne garde ni adresse IP ni nom de PC.
+
+Les licences sont dans donnees\licences.json (sauvegarde-le aussi).
