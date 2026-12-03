@@ -11,7 +11,7 @@ rem Deja relance en plein ecran par ce lanceur : on demarre directement
 if /i "%~1"=="plein" goto lancer
 
 rem --- Windows Terminal installe : on rouvre fsociety dedans, EN PLEIN ECRAN (-F) ---
-rem     F11 pour revenir en fenetre. Meme methode que fsociety\lancer.bat.
+rem     F11 pour revenir en fenetre.
 where wt.exe >nul 2>nul
 if %errorlevel%==0 (
     start "" wt.exe -F --title "fsociety" -d "%~dp0." cmd /c "%~nx0" plein

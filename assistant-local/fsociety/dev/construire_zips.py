@@ -8,6 +8,7 @@ Usage : python3 construire_zips.py DOSSIER_SORTIE CHEMIN_CLE_PRIVEE"""
 import io
 import json
 import os
+import re
 import sys
 import zipfile
 
@@ -17,7 +18,12 @@ sys.path.insert(0, RACINE)
 import ed25519_pur as ed                                        # noqa: E402
 
 EXCLUS_DOSSIERS = {"__pycache__", "dev", "admin"}
-EXCLUS_FICHIERS = {"CONTEXTE.md", "marque.json", "config_licence.json"}
+EXCLUS_FICHIERS = {"CONTEXTE.md", "marque.json", "config_licence.json", ".gitattributes"}
+TEXTE = (".py", ".ps1", ".bat", ".txt", ".html", ".md", ".json", ".js")
+# Plus AUCUNE trace des anciens outils (jeu de Black Jack, IA) dans les zips livrés.
+INTERDITS_TOUS = re.compile(r"black ?jack|clearjack|croupier|ollama", re.I)
+# … et dans X4LT, plus aucune trace de fsociety.
+INTERDITS_X4LT = re.compile(r"fsoc|f</span>society|mr\. ?robot", re.I)
 SEULEMENT = {                                                    # fichiers propres à une marque
     "fsociety": {"logo_fsociety.bin", "fsociety/fsociety.ico"},
     "x4lt": {"logo_x4lt.bin", "pirate_x4lt.bin", "fsociety/x4lt.ico"},
@@ -52,9 +58,20 @@ def renommer_x4lt(rel):
     return rel
 
 
+def marque_x4lt(s):
+    """marque.py de la version X4LT : seulement la marque X4LT."""
+    a = s.index('    "fsociety": {')
+    b = s.index('    "x4lt": {')
+    s = s[:a] + s[b:]
+    s = s.replace('MARQUES["fsociety"]', 'MARQUES["x4lt"]')
+    d0, d1 = s.index('"""'), s.index('"""', 3) + 3
+    return s[:d0] + '"""La marque de cette copie de l\'outil : X4LT (lue dans marque.json)."""' + s[d1:]
+
+
 def texte_x4lt(rel, data):
-    """Contenu de la version X4LT (seulement les fichiers texte non Python)."""
-    if not rel.endswith((".ps1", ".bat", ".txt", ".html", ".md")):
+    """Contenu de la version X4LT : tous les fichiers texte (code compris) passent à X4LT
+    (noms, dossiers, préfixe des clés, signature et extension du chiffrement : .x4lt)."""
+    if not rel.endswith(TEXTE) or rel == "site/three.min.js":
         return data
     bom = data.startswith(b"\xef\xbb\xbf")
     s = data.decode("utf-8-sig")
@@ -64,15 +81,43 @@ def texte_x4lt(rel, data):
         b = s.index("\n)", a) + 2
         s = s[:a] + "$MaskSrc = @(\n" + ",\n".join("    '" + l + "'" for l in masque) + "\n)" + s[b:]
         s = s.replace('de "fsociety"', 'de "X4LT"').replace("f = lettre rouge", "f = lettre rouge (le X)")
+    if rel == "marque.py":
+        s = marque_x4lt(s)
     if rel == "site/index.html":
-        s = s.replace('<span class="f">f</span>society</h1>', '<span class="f">X</span>4LT</h1>')
+        s = s.replace('<span class="f">f</span>society', '<span class="f">X</span>4LT')
         s = s.replace('<div class="logo3d">',
                       '<img src="x4lt.png" alt="X4LT" style="display:block;width:min(240px,46vw);'
                       'margin:0 auto 1rem;filter:drop-shadow(0 0 18px rgba(235,20,45,.35))">\n'
                       '        <div class="logo3d">', 1)
-    s = s.replace("fsociety.ico", "X4LT.ico").replace("fsociety", "X4LT").replace("FSOCIETY", "X4LT")
-    s = s.replace("FSOC-XXXXX", "X4LT-XXXXX")
+    for a, b in ((" aux couleurs de MR. ROBOT", ""), (" · Mr. Robot", ""), (" / Mr. Robot", ""),
+                 ("fsociety.ico", "X4LT.ico"), ("FSOCIETY", "X4LT"), ("Fsociety", "X4LT"),
+                 ("fsociety", "X4LT"), ("FSOC", "X4LT"), ("Fsoc", "X4lt"), ("fsoc", "x4lt")):
+        s = s.replace(a, b)
     return (b"\xef\xbb\xbf" if bom else b"") + s.encode("utf-8")
+
+
+def verifier_zip(chemin, marque_id):
+    """Refuse un zip qui contiendrait encore une trace des anciens outils (ou de fsociety
+    dans X4LT), ou du code Python qui ne compile pas."""
+    fautes = []
+    with zipfile.ZipFile(chemin) as z:
+        for nom in z.namelist():
+            if INTERDITS_TOUS.search(nom) or (marque_id == "x4lt" and INTERDITS_X4LT.search(nom)):
+                fautes.append(f"{nom} : nom interdit")
+            if not nom.endswith(TEXTE) or nom.endswith("three.min.js"):
+                continue
+            txt = z.read(nom).decode("utf-8-sig")
+            for motif in (INTERDITS_TOUS,) + ((INTERDITS_X4LT,) if marque_id == "x4lt" else ()):
+                for m in motif.finditer(txt):
+                    ligne = txt.count("\n", 0, m.start()) + 1
+                    fautes.append(f"{nom}:{ligne} : « {m.group(0)} »")
+            if nom.endswith(".py"):
+                try:
+                    compile(txt, nom, "exec")
+                except SyntaxError as e:
+                    fautes.append(f"{nom} : {e}")
+    if fautes:
+        sys.exit(os.path.basename(chemin) + " refusé :\n  " + "\n  ".join(fautes[:40]))
 
 
 def config_licence(public_hex):
@@ -127,6 +172,8 @@ def main():
     zx = os.path.join(sortie, "X4LT.zip")
     zip_client("fsociety", zf, public_hex)
     zip_client("x4lt", zx, public_hex)
+    verifier_zip(zf, "fsociety")
+    verifier_zip(zx, "x4lt")
     zip_admin(os.path.join(sortie, "X4LT_panel_admin.zip"), secret, [zf, zx])
     for f in ("fsociety.zip", "X4LT.zip", "X4LT_panel_admin.zip"):
         print(f, os.path.getsize(os.path.join(sortie, f)) // 1024, "Ko")

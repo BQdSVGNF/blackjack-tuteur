@@ -34,7 +34,7 @@ except Exception:                                   # Python sans tkinter : on n
 COLS_CIBLE = 168                                    # comme la vidéo (168 × 74 glyphes)
 RAPPORT_CASE = 1.24                                 # hauteur / largeur d'une case (≈ 7,8 / 6,3 px)
 POLICES = ("Consolas", "Cascadia Mono", "Lucida Console", "DejaVu Sans Mono", "Courier New")
-IPS = 30                                            # images par seconde visées
+IPS = 60                                            # images par seconde visées
 
 GLYPHES = " $&8BWM@#S%-01*+=<>/\\|?!ACEFHKXZ"
 G = {c: i for i, c in enumerate(GLYPHES)}
@@ -239,30 +239,76 @@ class Oeil:
         self.cache[cle] = g
         return g
 
+    def _prepare(self):
+        """Tout ce qui ne dépend PAS du regard, calculé une seule fois par case :
+        position sur la sphère, éclairage, bruit, glyphes. _calcul n'a plus qu'à tourner."""
+        cols, rows, cw, ch = self.cols, self.rows, self.cw, self.ch
+        cx, cy, Wo, Rb = self.cx, self.cy, self.Wo, self.Rb
+        NP = self.NP
+        R0, P0, B0 = self.base["R"], self.base["P"], self.base["B"]
+        cDOL, cAND, c8, cW, cM, cS = G["$"], G["&"], G["8"], G["W"], G["M"], G["S"]
+        GH = (G["@"], G["#"], G["&"], G["M"], G["@"], G["W"])
+        Lx, Ly, Lz = -0.36, -0.46, 0.81              # lumière (en haut à gauche, devant)
+        self.pX = [(c + 0.5) * cw for c in range(cols)]
+        P = []
+        for r in range(rows):
+            Y = (r + 0.5) * ch
+            uy = (Y - cy) / Rb
+            UX, NZ, SB, SN, RG, CR, CP, CB, I2, I1, I0, BORD, HL, HS, ROSE = ([] for _ in range(15))
+            for c in range(cols):
+                X = (c + 0.5) * cw
+                ux = (X - cx) / Rb
+                q = 1.0 - ux * ux - uy * uy
+                nz = math.sqrt(q) if q > 0.0 else 0.0
+                rnd = self.RND[r][c]
+                r2 = (rnd * 7.31) % 1.0
+                lam = ux * Lx + uy * Ly + nz * Lz
+                UX.append(ux)
+                NZ.append(nz)
+                SB.append((0.40 + 0.60 * (lam if lam > 0 else 0.0)) * (0.50 + 0.50 * nz))
+                SN.append((r2 - 0.5) * 0.22)
+                RG.append(abs((X - cx) / Wo) ** 2.0 * 0.95 + (r2 - 0.5) * 0.35)
+                CR.append((cW if rnd < 0.6 else cAND) * NP + R0)
+                CP.append((cM if rnd < 0.5 else cW) * NP + P0)
+                CB.append((cM if r2 < 0.45 else cW if r2 < 0.93 else cDOL) * NP + B0)
+                I2.append((cAND if rnd < 0.82 else c8) * NP + R0)
+                I1.append((cAND if rnd < 0.6 else c8) * NP + P0)
+                I0.append((cDOL if rnd < 0.80 else c8 if rnd < 0.93 else cS) * NP + B0)
+                BORD.append((cW if rnd > 0.5 else cM) * NP + R0 + 2)
+                HL.append(GH[int(rnd * 6)] * NP + B0)
+                HS.append(0.12 + 0.50 * rnd)
+                ROSE.append(rnd < 0.10)
+            P.append((Y, uy, 0.90 + 0.10 * (uy * 0.5 + 0.5), UX, NZ, SB, SN, RG, CR, CP, CB, I2, I1, I0,
+                      BORD, HL, HS, ROSE))
+        self.P = P
+
     def _calcul(self, yaw, pitch, pupille, ouv):
+        if getattr(self, "P", None) is None:
+            self._prepare()
         cols, rows, cw, ch = self.cols, self.rows, self.cw, self.ch
         cx, cy, Wo, Ho, Rb = self.cx, self.cy, self.Wo, self.Ho, self.Rb
         NP = self.NP
-        R0, P0, B0 = self.base["R"], self.base["P"], self.base["B"]
-        tex_g, tex_l, RND = self.tex_g, self.tex_l, self.RND
+        R0 = self.base["R"]
+        tex_g, tex_l, P, pX = self.tex_g, self.tex_l, self.P, self.pX
         g = [row[:] for row in self.skin]
         sy, cyw = math.sin(yaw), math.cos(yaw)
         sp, cp = math.sin(pitch), math.cos(pitch)
-        sin_a = self.sin_a
+        inv_sa = 1.0 / self.sin_a
         pf = max(0.10, min(0.97, 0.47 * pupille))   # pupille (fraction du rayon de l'iris)
-        sqrt, atan2, hyp = math.sqrt, math.atan2, math.hypot
+        atan2, hyp, sin, acos = math.atan2, math.hypot, math.sin, math.acos
         # centre de l'iris à l'écran (pour les reflets) : direction du regard
         gx, gyv = sy * cp, -sp
         icx, icy = cx + Rb * gx, cy + Rb * gyv
         rp = pf * self.Ri
-        h1 = (icx - 0.42 * rp, icy - 0.44 * rp, max(0.24 * rp, 1.2 * cw))
-        h2 = (icx + 0.56 * rp, icy + 0.34 * rp, max(0.14 * rp, 0.9 * cw))
+        h1x, h1y, h1r = icx - 0.42 * rp, icy - 0.44 * rp, max(0.24 * rp, 1.2 * cw)
+        h2x, h2y, h2r = icx + 0.56 * rp, icy + 0.34 * rp, max(0.14 * rp, 0.9 * cw)
         k = max(ouv, 0.0) / 0.88                    # 1 = ouvert normalement
         lev = pitch * 0.22 * Ho                     # la paupière haute suit le regard
-        cDOL, cAND, c8, cW, cM, cS = G["$"], G["&"], G["8"], G["W"], G["M"], G["S"]
-        GH = (G["@"], G["#"], G["&"], G["M"], G["@"], G["W"])
-        pi2 = 6.283185307
-        Lx, Ly, Lz = -0.36, -0.46, 0.81              # lumière (en haut à gauche, devant)
+        fente = R0 + 1 + G["W"] * NP
+        inv_pi2 = 1.0 / 6.283185307
+        n_r1, n_a = NR - 1, NA
+        inv_1pf = 1.0 / (1.0 - pf)
+        inv_ch = 1.0 / ch
         rmin = max(int((cy - Ho * max(k, 1.0) - lev) / ch) - 2, 0)
         rmax = min(int((cy + Ho * max(k, 1.0)) / ch) + 3, rows)
         cmin = max(int((cx - Wo) / cw) - 1, 0)
@@ -276,98 +322,100 @@ class Oeil:
             tilt = 0.12 * nx * Ho                    # coin interne un peu plus bas
             haut[c] = cy - Ho * k * b ** 0.62 - tilt - lev * b
             bas[c] = cy + Ho * k * 0.95 * b ** 0.85 - tilt * 0.6
+        colonnes = [c for c in range(cmin, cmax) if haut[c] is not None]
         for r in range(rmin, rmax):
-            Y = (r + 0.5) * ch
+            Y, uy, uyf, UX, NZ, SB, SN, RG, CR, CPk, CB, I2, I1, I0, BORD, HL, HS, ROSE = P[r]
             grow = g[r]
-            rr_ = RND[r]
-            for c in range(cmin, cmax):
+            spuy, cpuy = sp * uy, cp * uy
+            for c in colonnes:
                 yu = haut[c]
-                if yu is None:
-                    continue
                 yl = bas[c]
-                du = (Y - yu) / ch                   # en cases, > 0 sous la paupière haute
-                dl = (yl - Y) / ch
+                du = (Y - yu) * inv_ch               # en cases, > 0 sous la paupière haute
+                dl = (yl - Y) * inv_ch
                 ded = du if du < dl else dl
                 if yl - yu < ch * 0.5:               # fermé ici : la fente (cils)
                     if abs(Y - (yu + yl) * 0.5) < ch * 0.8:
-                        grow[c] = cW * NP + R0 + 1
+                        grow[c] = fente
                     continue
                 if ded < -0.5:
                     if ded > -1.6 or (du < 0 and ded > -2.8):
                         grow[c] = 0                  # contour noir : bord des paupières, cils
                     continue
-                rnd = rr_[c]
                 if ded < 0.5:                        # le bord humide des paupières
-                    grow[c] = (cW if rnd > 0.5 else cM) * NP + R0 + 2
+                    grow[c] = BORD[c]
                     continue
-                X = (c + 0.5) * cw
-                ux = (X - cx) / Rb
-                uy = (Y - cy) / Rb
-                q = 1.0 - ux * ux - uy * uy
-                nz = sqrt(q) if q > 0.0 else 0.0
+                ux = UX[c]
+                nz = NZ[c]
                 # repère de l'œil (rotation inverse yaw / pitch)
-                a = cyw * ux - sy * nz
                 cz = sy * ux + cyw * nz
-                lx = a
-                ly = cp * uy + sp * cz
-                lz = -sp * uy + cp * cz
-                ombre = 0.45 + 0.55 * min(max((du - 0.3) / 2.8, 0.0), 1.0)
+                lz = cp * cz - spuy
+                lx = cyw * ux - sy * nz
+                ly = cpuy + sp * cz
+                v = (du - 0.3) / 2.8
+                ombre = 0.45 + 0.55 * (0.0 if v < 0.0 else 1.0 if v > 1.0 else v)
                 if dl < 1.2:
                     ombre *= 0.8
-                rr = hyp(lx, ly) / sin_a if lz > 0.0 else 9.0
+                rr = hyp(lx, ly) * inv_sa if lz > 0.0 else 9.0
                 if rr < 1.0:                         # ---- iris / pupille
                     if rr < pf:
                         code = 0
-                        for hx, hy, hr in (h1, h2):  # reflets de la cornée (tramés)
-                            d = hyp(X - hx, Y - hy) / hr
-                            if d < 1.0 and (1.0 - d) > 0.12 + 0.50 * rnd:
-                                lumr = 0.45 + 0.55 * (1.0 - d)
-                                code = GH[int(rnd * 6)] * NP + B0 + min(5, int(lumr * 6))
-                                break
+                        X = pX[c]
+                        hs = HS[c]
+                        d = hyp(X - h1x, Y - h1y) / h1r  # reflets de la cornée (tramés)
+                        if d < 1.0 and (1.0 - d) > hs:
+                            code = HL[c] + min(5, int((0.45 + 0.55 * (1.0 - d)) * 6))
+                        else:
+                            d = hyp(X - h2x, Y - h2y) / h2r
+                            if d < 1.0 and (1.0 - d) > hs:
+                                code = HL[c] + min(5, int((0.45 + 0.55 * (1.0 - d)) * 6))
                         grow[c] = code
                         continue
-                    t = (rr - pf) / (1.0 - pf)
-                    ri = int(t * (NR - 1))
-                    ai = int((atan2(ly, lx) / pi2 + 0.5) * NA) % NA
-                    gen = tex_g[ri][ai]
-                    L = tex_l[ri][ai] * ombre * (0.90 + 0.10 * (uy * 0.5 + 0.5))
+                    t = (rr - pf) * inv_1pf
+                    ri = int(t * n_r1)
+                    ai = int((atan2(ly, lx) * inv_pi2 + 0.5) * n_a) % n_a
+                    L = tex_l[ri][ai] * ombre * uyf
                     if t < 0.05:
                         L *= 0.45 + 0.55 * t / 0.05   # ombre au bord de la pupille
                     if L < 0.10:
                         grow[c] = 0
                         continue
+                    gen = tex_g[ri][ai]
                     if gen == 2:
-                        grow[c] = (cAND if rnd < 0.82 else c8) * NP + R0 + min(7, 1 + int(L * 6.6))
+                        n = 1 + int(L * 6.6)
+                        grow[c] = I2[c] + (n if n < 7 else 7)
                     elif gen == 1:
-                        grow[c] = (cAND if rnd < 0.6 else c8) * NP + P0 + min(2, int(L * 3))
+                        n = int(L * 3)
+                        grow[c] = I1[c] + (n if n < 2 else 2)
                     else:
-                        grow[c] = (cDOL if rnd < 0.80 else c8 if rnd < 0.93 else cS) * NP + B0 + min(5, int(L * 6))
+                        n = int(L * 6)
+                        grow[c] = I0[c] + (n if n < 5 else 5)
                     continue
                 if rr < 1.085:                       # ---- limbe : l'anneau noir autour de l'iris
                     grow[c] = 0
                     continue
                 # ---- blanc de l'œil (sphère éclairée, tramé blanc / rose / rouge)
-                r2 = (rnd * 7.31) % 1.0
-                lam = ux * Lx + uy * Ly + nz * Lz
-                s = (0.40 + 0.60 * (lam if lam > 0 else 0.0)) * (0.50 + 0.50 * nz) * ombre
-                s += (r2 - 0.5) * 0.22
+                s = SB[c] * ombre + SN[c]
                 if rr < 1.20:
                     s *= 0.70 + 0.30 * (rr - 1.085) / 0.115
-                anx = abs((X - cx) / Wo)
-                rouge = anx ** 2.0 * 0.95 + (r2 - 0.5) * 0.35
-                phi = atan2(ly, lx)
-                ang = math.acos(lz if lz < 1.0 else 1.0)
-                v = math.sin(23.0 * phi + 4.0 * math.sin(3.0 * phi) + 7.0 * ang)
-                if -0.08 < v < 0.08 and math.sin(5.0 * phi + 3.0 * ang) > 0.1:
-                    rouge += 0.6                     # petites veines
                 if s < 0.12:
                     grow[c] = 0
-                elif rouge > 0.62:
-                    grow[c] = (cW if rnd < 0.6 else cAND) * NP + R0 + min(7, 1 + int(s * 6))
-                elif rouge > 0.36 or rnd < 0.10:
-                    grow[c] = (cM if rnd < 0.5 else cW) * NP + P0 + min(2, int(s * 3))
+                    continue
+                rouge = RG[c]
+                if rouge <= 0.62:                    # petites veines (seulement si ça change qqch)
+                    phi = atan2(ly, lx)
+                    ang = acos(lz if lz < 1.0 else 1.0)
+                    v = sin(23.0 * phi + 4.0 * sin(3.0 * phi) + 7.0 * ang)
+                    if -0.08 < v < 0.08 and sin(5.0 * phi + 3.0 * ang) > 0.1:
+                        rouge += 0.6
+                if rouge > 0.62:
+                    n = 1 + int(s * 6)
+                    grow[c] = CR[c] + (n if n < 7 else 7)
+                elif rouge > 0.36 or ROSE[c]:
+                    n = int(s * 3)
+                    grow[c] = CPk[c] + (n if n < 2 else 2)
                 else:
-                    grow[c] = (cM if r2 < 0.45 else cW if r2 < 0.93 else cDOL) * NP + B0 + min(5, int(s * 6.2))
+                    n = int(s * 6.2)
+                    grow[c] = CB[c] + (n if n < 5 else 5)
         return g
 
 
@@ -435,6 +483,12 @@ class Fenetre:
         self.items = [[self.cv.create_text(self.x0, self.y0 + r * ch, anchor="nw", text="", fill=self.hex[p],
                                            font=fo) for p in range(NP)] for r in range(self.rows)]
         self.prec = [[""] * NP for _ in range(self.rows)]
+        # dessin rapide : on ne retouche que les lignes qui ont changé, et dans une ligne,
+        # seulement les couleurs présentes (avant ou maintenant)
+        self.PAL = [-1 if i < NP else i % NP for i in range(len(GLYPHES) * NP)]   # espace → aucune
+        self.lignes_av = [None] * self.rows
+        self.marges = [[0] * NP for _ in range(self.rows)]     # espaces de tête retirés (en cases)
+        self.pals_av = [set() for _ in range(self.rows)]
         # textes du bas (slogan, invite, suivi)
         tpx = max(int(H * 0.022), 12)
         self.f_txt = tkfont.Font(root=root, family=fam, size=-tpx, weight="bold")
@@ -453,6 +507,10 @@ class Fenetre:
         self.resultat = None
         self.t0 = time.time()
         self.yaw = self.pitch = 0.0
+        self.t_prec = 0.0
+        self.textes = {}                            # dernier texte posé sur chaque élément
+        self.t_hud_maj = -1.0
+        self.prochaine = None                       # heure prévue de la prochaine image
         self.pupille = 1.0
         self.ouv = 0.02
         self.pointeur_av = None
@@ -519,7 +577,10 @@ class Fenetre:
                     if random.random() > 0.35 else (0.0, 0.0)
                 self.t_sac = t + random.uniform(0.8, 2.6)
             cy_, cp_ = self.sac
-        a = 0.35
+        # lissage indépendant du nombre d'images par seconde (même vitesse à 30 ou 60 ips)
+        dt = min(max(t - self.t_prec, 0.0), 0.1)
+        self.t_prec = t
+        a = 1.0 - 0.65 ** (dt * 30.0)
         self.yaw += (cy_ - self.yaw) * a
         self.pitch += (cp_ - self.pitch) * a
         # menace : le curseur s'approche de la pupille → elle se rétracte
@@ -551,7 +612,7 @@ class Fenetre:
                 ouv = ouv * abs(1.0 - 2.0 * u) ** 0.8
             else:
                 self.prochain_clin = t + random.uniform(3.0, 7.0)
-        self.pupille += (cible_p - self.pupille) * 0.30
+        self.pupille += (cible_p - self.pupille) * (1.0 - 0.70 ** (dt * 30.0))
         if t > self.prochain_gl:                     # parasites (plus souvent si menace)
             self.gl_fin = t + random.uniform(0.10, 0.22)
             self.gl_fort = random.random() < 0.3
@@ -637,22 +698,36 @@ class Fenetre:
 
     def _dessiner(self, g):
         tc, cvw, CH, TT, items, prec = self._tc, self._cvw, self.CH, self.TT, self.items, self.prec
-        NP = self.NP
+        pal_de, av, pals_av, marges = self.PAL.__getitem__, self.lignes_av, self.pals_av, self.marges
+        car = CH.__getitem__
+        x0, cw, y0, chh = self.x0, self.cw, self.y0, self.ch
         for r in range(self.rows):
-            ligne = "".join([CH[x] for x in g[r]])
+            row = g[r]
+            if row is av[r] or row == av[r]:        # ligne identique : rien à refaire
+                continue
+            av[r] = row
+            pals = set(map(pal_de, row))
+            pals.discard(-1)
+            ligne = "".join(map(car, row))
             pr = prec[r]
             it = items[r]
-            for p in range(NP):
-                s = ligne.translate(TT[p]).rstrip()
+            mg = marges[r]
+            for p in pals | pals_av[r]:
+                s = ligne.translate(TT[p]).rstrip() if p in pals else ""
                 if s != pr[p]:
                     pr[p] = s
-                    tc(cvw, "itemconfigure", it[p], "-text", s)
+                    t = s.lstrip()                   # moins de caractères à dessiner pour Tk
+                    n = len(s) - len(t)
+                    if n != mg[p] and t:
+                        mg[p] = n
+                        tc(cvw, "coords", it[p], x0 + n * cw, y0 + r * chh)
+                    tc(cvw, "itemconfigure", it[p], "-text", t)
+            pals_av[r] = pals
 
     def _image(self):
         if self.resultat is not None:
             return
         t = time.time() - self.t0
-        debut = time.time()
         ouv, menace, etat, (mx, my) = self._etat(t)
         pup = self.pupille
         if self.sortie is not None:
@@ -675,21 +750,36 @@ class Fenetre:
                 self._fin("enter")
                 return
         self._dessiner(g)
-        cv = self.cv
         if t > 2.6 and self.sortie is None:
-            cv.itemconfigure(self.t_slogan, text=self.slogan)
+            self._texte(self.t_slogan, self.slogan)
             allume = int(t * 1.6) % 2 == 0
-            cv.itemconfigure(self.t_inv1, text="[ENTRÉE]", fill="#f2f2f2" if allume else "#6a6a6a")
-            cv.itemconfigure(self.t_inv2, text=self.texte_entree)
-            cv.itemconfigure(self.t_inv3, text="[ÉCHAP]  quitter")
-            if self.hud:
-                cv.itemconfigure(self.t_hud, text=f"[TRACK] x={max(mx, 0):04d} y={max(my, 0):04d} | "
-                                 f"yaw={self.yaw:+.2f} pitch={self.pitch:+.2f} | pupil={pup:.2f} {etat}")
+            self._texte(self.t_inv1, "[ENTRÉE]", "#f2f2f2" if allume else "#6a6a6a")
+            self._texte(self.t_inv2, self.texte_entree)
+            self._texte(self.t_inv3, "[ÉCHAP]  quitter")
+            if self.hud and t - self.t_hud_maj >= 0.1:   # le suivi : 10 fois par seconde suffit
+                self.t_hud_maj = t
+                self._texte(self.t_hud, f"[TRACK] x={max(mx, 0):04d} y={max(my, 0):04d} | "
+                            f"yaw={self.yaw:+.2f} pitch={self.pitch:+.2f} | pupil={pup:.2f} {etat}")
         else:
             for it in (self.t_slogan, self.t_inv1, self.t_inv2, self.t_inv3, self.t_hud):
-                cv.itemconfigure(it, text="")
-        dt = time.time() - debut
-        self.root.after(max(int(1000 / IPS - dt * 1000), 5), self._image)
+                self._texte(it, "")
+        # cadence fixe : la prochaine image part à l'heure prévue (pas de dérive)
+        maintenant = time.time()
+        pas = 1.0 / IPS
+        if self.prochaine is None or maintenant - self.prochaine > pas:
+            self.prochaine = maintenant              # en retard : on repart d'ici
+        self.prochaine += pas
+        self.root.after(max(int((self.prochaine - maintenant) * 1000), 1), self._image)
+
+    def _texte(self, item, texte, couleur=None):
+        """Change un texte SEULEMENT s'il a changé (sinon Tk redessine pour rien)."""
+        cle = (texte, couleur)
+        if self.textes.get(item) != cle:
+            self.textes[item] = cle
+            if couleur:
+                self.cv.itemconfigure(item, text=texte, fill=couleur)
+            else:
+                self.cv.itemconfigure(item, text=texte)
 
     @property
     def _clair(self):
@@ -702,9 +792,28 @@ class Fenetre:
         return c
 
     def lancer(self):
-        self.root.after(20, self._image)
-        self.root.mainloop()
+        horloge_fine = _horloge_fine(True)          # Windows : minuterie à 1 ms (sinon ~15 ms)
+        try:
+            self.root.after(20, self._image)
+            self.root.mainloop()
+        finally:
+            if horloge_fine:
+                _horloge_fine(False)
         return self.resultat or "esc"
+
+
+def _horloge_fine(oui):
+    """Sous Windows, la minuterie système avance par pas de ~15,6 ms : « attendre 4 ms »
+    attend en fait 15 ms et l'animation plafonne vers 30 images/s. timeBeginPeriod(1) la
+    règle à 1 ms le temps de l'animation (ce que font les jeux), timeEndPeriod la remet."""
+    if os.name != "nt":
+        return False
+    try:
+        import ctypes
+        f = ctypes.windll.winmm.timeBeginPeriod if oui else ctypes.windll.winmm.timeEndPeriod
+        return f(1) == 0
+    except Exception:
+        return False
 
 
 def lancer(**k):

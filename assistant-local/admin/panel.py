@@ -1,12 +1,15 @@
 """X4LT · PANEL ADMIN — crée et gère les licences de fsociety / X4LT, en direct.
 
-  · Créer une licence : produit (fsociety ou X4LT), durée (heures, jours, à vie), pour qui.
+  · Créer une licence : produit (fsociety ou X4LT), un PASS (24 heures, 7 jours, … à vie), pour qui.
   · 1 clé = 1 PC : la clé se lie au premier PC qui l'active. Nouveau PC → nouvelle clé
     (ou « Libérer le PC » pour que la même clé marche ailleurs).
-  · En direct : qui est connecté maintenant ; bloquer / débloquer / prolonger à chaud.
+  · En direct : qui est connecté, le temps qui reste à chaque pass ; bloquer / débloquer /
+    prolonger / supprimer à chaud → l'outil est coupé en ~15 s.
   · Le panel est un petit serveur sur TON PC (port 8765). Les outils sur le même Wi-Fi le
     trouvent tout seuls. Depuis Internet : ouvrir le port sur la box (voir LISEZMOI).
-  · Si ce PC est éteint, les licences déjà activées marchent jusqu'à leur date de fin.
+  · Si ce PC est éteint (ou l'outil hors réseau), un COMPTE À REBOURS tourne chez la personne
+    (« Délai hors ligne », 24 h par défaut, dans Réglages) ; à zéro l'outil ne se lance plus
+    tant qu'il n'a pas revu le panel.
 
 La clé privée (donnees/cle_privee.txt) SIGNE les licences : ne la donne JAMAIS.
 """
@@ -30,7 +33,9 @@ import marque                                          # noqa: E402
 
 DONNEES = os.environ.get("X4LT_PANEL_DONNEES") or os.path.join(ICI, "donnees")
 PRODUITS = [("fsociety", "fsociety"), ("x4lt", "X4LT")]
-EN_LIGNE_S = 200                                       # vu il y a moins de 200 s → « en ligne »
+EN_LIGNE_S = 3 * L.INTERVALLE_SUIVI + 5                # vu il y a moins de 50 s → « en ligne »
+HL_MIN, HL_MAX = 600, 30 * 86400                       # délai hors ligne : 10 min … 30 jours
+HL_ADMIN = 10 * 365 * 86400                            # la licence « ce PC » de l'admin
 
 
 # =================================================================== la base de licences
@@ -43,7 +48,7 @@ class Base:
         self.f_reg = os.path.join(dossier, "reglages.json")
         self.f_cle = os.path.join(dossier, "cle_privee.txt")
         self.licences = self._lire(self.f_lic, {})
-        self.reglages = {"port": L.PORT_DEFAUT, "adresses_publiques": []}
+        self.reglages = {"port": L.PORT_DEFAUT, "adresses_publiques": [], "hors_ligne": L.HORS_LIGNE_DEFAUT}
         self.reglages.update(self._lire(self.f_reg, {}))
         if not os.path.exists(self.f_cle):              # premier lancement sans clé : on en crée une
             s, _ = ed.nouvelle_cle()
@@ -79,6 +84,13 @@ class Base:
     def port(self):
         return int(self.reglages.get("port") or L.PORT_DEFAUT)
 
+    def delai_hl(self, cle=None):
+        """Délai hors ligne (s) : réglage global, sauf licence « ce PC » de l'admin."""
+        r = self.licences.get(cle) or {}
+        if r.get("hl"):
+            return int(r["hl"])
+        return min(max(int(self.reglages.get("hors_ligne") or L.HORS_LIGNE_DEFAUT), HL_MIN), HL_MAX)
+
     def adresses(self):
         p = self.port()
         a = [f"{ip}:{p}" for ip in sorted(L._ips_locales())]
@@ -87,7 +99,7 @@ class Base:
         return a
 
     # ------------------------------------------------------------------ actions admin
-    def creer(self, produit, duree_s, note=""):
+    def creer(self, produit, duree_s, note="", hl=None):
         prefixe = marque.MARQUES[produit]["prefixe"]
         with self.verrou:
             cle = L.generer_cle(prefixe)
@@ -96,6 +108,8 @@ class Base:
             self.licences[cle] = {"marque": produit, "duree": int(duree_s), "note": note[:40],
                                   "cree": int(time.time()), "active_le": None, "fin": None,
                                   "pc": None, "bloquee": False, "vu": None, "version": None}
+            if hl:
+                self.licences[cle]["hl"] = int(hl)
             self.sauver()
         return cle
 
@@ -124,17 +138,16 @@ class Base:
             if duree_s == 0:
                 r["duree"] = 0
                 r["fin"] = 0 if r["active_le"] else None
-            elif r["active_le"]:
-                if r["fin"]:
+            elif r["duree"]:                           # (un pass à vie reste à vie)
+                r["duree"] = int(r["duree"] + duree_s)   # « Pass 7 jours » + 7 j → « Pass 14 jours »
+                if r["active_le"] and r["fin"]:
                     r["fin"] = int(max(r["fin"], time.time()) + duree_s)
-            else:
-                if r["duree"]:
-                    r["duree"] = int(r["duree"] + duree_s)
             self.sauver()
 
     def liberer(self, cle):
         with self.verrou:
             self.licences[cle]["pc"] = None
+            self.licences[cle].pop("hl_fin", None)
             self.sauver()
 
     def supprimer(self, cle):
@@ -142,11 +155,33 @@ class Base:
             self.licences.pop(cle, None)
             self.sauver()
 
+    def reste(self, cle):
+        """Temps qui reste au pass (s) ; None = à vie ; « pas commencé » → durée entière."""
+        r = self.licences[cle]
+        if not r["active_le"]:
+            return r["duree"] or None
+        return None if not r["fin"] else max(r["fin"] - time.time(), 0)
+
+    def coupure_hl(self, cle):
+        """Secondes avant que l'outil se coupe faute de contact (None si pas activée)."""
+        r = self.licences[cle]
+        if not r["pc"] or not r["vu"]:
+            return None
+        fin = r.get("hl_fin") or (r["vu"] + self.delai_hl(cle))   # l'heure écrite dans son dernier jeton
+        return max(fin - time.time(), 0)
+
     def jeton(self, cle):
         r = self.licences[cle]
-        return L.jeton_signer({"v": 1, "cle": cle, "marque": r["marque"], "pc": r["pc"],
-                               "fin": r["fin"] or 0, "emis": int(time.time()),
-                               "panels": self.adresses()[:5]}, self.secret)
+        t = int(time.time())
+        r["hl_fin"] = t + self.delai_hl(cle)          # (affiché dans le panel : « coupé hors ligne dans »)
+        return L.jeton_signer({"v": 2, "cle": cle, "marque": r["marque"], "pc": r["pc"],
+                               "fin": r["fin"] or 0, "duree": r["duree"], "emis": t,
+                               "hl": r["hl_fin"], "panels": self.adresses()[:5]}, self.secret)
+
+    def refus(self, cle, pc, code):
+        """Refus SIGNÉ : seul le vrai panel peut couper un outil (pas un intrus du réseau)."""
+        preuve = L.jeton_signer({"cle": cle, "pc": pc, "erreur": code, "t": int(time.time())}, self.secret)
+        return {"ok": False, "erreur": code, "preuve": preuve}
 
     # ------------------------------------------------------------------ demandes des outils
     def demande(self, action, d):
@@ -156,25 +191,25 @@ class Base:
             return {"ok": False, "erreur": "format"}
         with self.verrou:
             r = self.licences.get(cle)
-            if r is None:
-                return {"ok": False, "erreur": "inconnue"}
+            if r is None:                              # supprimée (ou jamais créée)
+                return self.refus(cle, pc, "inconnue")
             if str(d.get("marque", "")) != r["marque"]:
                 return {"ok": False, "erreur": "mauvaise_marque"}
             r["vu"] = int(time.time()) if r["pc"] in (None, pc) else r["vu"]
             if r["bloquee"]:
-                return {"ok": False, "erreur": "bloquee"}
+                return self.refus(cle, pc, "bloquee")
             if r["pc"] is None:
-                if action != "activer":
-                    return {"ok": False, "erreur": "autre_pc"}
+                if action != "activer":                # PC libéré par l'admin
+                    return self.refus(cle, pc, "autre_pc")
                 r["pc"] = pc
                 if not r["active_le"]:
                     r["active_le"] = int(time.time())
                     r["fin"] = r["active_le"] + r["duree"] if r["duree"] else 0
                 r["vu"] = int(time.time())
             elif r["pc"] != pc:
-                return {"ok": False, "erreur": "autre_pc"}
+                return self.refus(cle, pc, "autre_pc")
             if r["fin"] and time.time() > r["fin"]:
-                return {"ok": False, "erreur": "expiree"}
+                return self.refus(cle, pc, "expiree")
             r["version"] = str(d.get("version", ""))[:16]
             self.sauver()
             return {"ok": True, "jeton": self.jeton(cle)}
@@ -193,7 +228,9 @@ class Serveur:
         l = [x for x in self.compteurs.get(ip, []) if t - x < 60]
         l.append(t)
         self.compteurs[ip] = l
-        return len(l) > 40
+        if len(self.compteurs) > 5000:              # pas de fuite de mémoire
+            self.compteurs = {ip: l}
+        return len(l) > 240
 
     def demarrer(self):
         base, srv = self.base, self
@@ -300,12 +337,16 @@ def _pause():
 
 
 def _duree_texte(s):
-    if not s:
-        return "à vie"
+    return L.nom_pass(s)
+
+
+def _delai_texte(s):
+    s = int(s)
     if s % 86400 == 0:
-        j = s // 86400
-        return "1 an" if j == 365 else f"{j} j"
-    return f"{s // 3600} h"
+        return f"{s // 86400} j" if s != 86400 else "24 h"
+    if s % 3600 == 0:
+        return f"{s // 3600} h"
+    return f"{s // 60} min"
 
 
 def _date(t):
@@ -326,11 +367,13 @@ def _il_y_a(t):
 
 
 def _lire_duree(txt):
-    """« 7 », « 7j », « 12h », « 1an », « vie » → secondes (0 = à vie), None si illisible."""
+    """« 7 », « 7j », « 12h », « 30min », « 1an », « vie » → secondes (0 = à vie), None si illisible."""
     t = txt.lower().replace(" ", "")
     if t in ("vie", "avie", "àvie", "0", "illimite", "illimité"):
         return 0
     try:
+        if t.endswith("min") or t.endswith("m"):
+            return int(float(t.rstrip("min")) * 60)
         if t.endswith("h"):
             return int(float(t[:-1]) * 3600)
         if t.endswith("an") or t.endswith("ans"):
@@ -373,13 +416,32 @@ class Panel:
 
     # ------------------------------------------------------------------ choisir une licence
     def tableau(self, cles):
-        print(f"  {GRIS}{'n°':>3}  {'clé':<29} {'produit':<9} {'pour':<14} {'statut':<12} {'durée/fin':<18} contact{B}")
+        print(f"  {GRIS}{'n°':>3}  {'clé':<29} {'outil':<8} {'pour':<12} {'pass':<15} {'reste':<15} "
+              f"{'statut':<11} {'coupé hors ligne dans':<22} contact{B}")
         for i, c in enumerate(cles, 1):
             r = self.base.licences[c]
             st = self.base.statut(c)
-            fin = _date(r["fin"])[:10] if r["fin"] else ("à vie" if r["active_le"] else _duree_texte(r["duree"]))
-            print(f"  {BLANC}{i:>3}{B}  {BLANC}{c:<29}{B} {marque.MARQUES[r['marque']]['nom']:<9} "
-                  f"{(r['note'] or '—')[:14]:<14} {COUL_STATUT.get(st, '')}{st:<12}{B} {fin:<18} "
+            reste = self.base.reste(c)
+            if not r["active_le"]:
+                t_reste, c_reste = "pas commencé", GRIS
+            elif reste is None:
+                t_reste, c_reste = "illimité", VERT
+            elif reste <= 0:
+                t_reste, c_reste = "terminé", ROUGE
+            else:
+                t_reste, c_reste = L.compte(reste), (JAUNE if reste < 86400 else BLANC)
+            hl = self.base.coupure_hl(c)
+            if st in ("bloquée", "expirée") or hl is None:
+                t_hl, c_hl = "—", GRIS
+            elif st == "en ligne":
+                t_hl, c_hl = f"(en ligne, {_delai_texte(self.base.delai_hl(c))})", GRIS
+            elif hl <= 0:
+                t_hl, c_hl = "coupé", ROUGE
+            else:
+                t_hl, c_hl = L.compte(hl), (JAUNE if hl < 3600 else BLANC)
+            print(f"  {BLANC}{i:>3}{B}  {BLANC}{c:<29}{B} {marque.MARQUES[r['marque']]['nom']:<8} "
+                  f"{(r['note'] or '—')[:12]:<12} {_duree_texte(r['duree'])[:15]:<15} {c_reste}{t_reste:<15}{B} "
+                  f"{COUL_STATUT.get(st, '')}{st:<11}{B} {c_hl}{t_hl:<22}{B} "
                   f"{GRIS}{_il_y_a(r['vu']) if r['pc'] else '—'}{B}")
 
     def choisir(self, titre, filtre=None):
@@ -410,16 +472,15 @@ class Panel:
         if p not in ("1", "2"):
             return
         produit = PRODUITS[int(p) - 1][0]
-        durees = [("1 jour", 86400), ("7 jours", 7 * 86400), ("30 jours", 30 * 86400),
-                  ("90 jours", 90 * 86400), ("1 an", 365 * 86400), ("à vie", 0)]
+        durees = [86400, 7 * 86400, 30 * 86400, 90 * 86400, 365 * 86400, 0]
         print()
-        for i, (nom, _) in enumerate(durees, 1):
-            print(f"  {BLANC}[{i}]{B} {nom}")
-        print(f"  {BLANC}[7]{B} autre durée {GRIS}(ex : 12h, 3j, 45, 2an){B}")
-        print(f"  {GRIS}La durée commence quand la personne ACTIVE la clé.{B}")
-        d = _demander("Durée")
+        for i, s in enumerate(durees, 1):
+            print(f"  {BLANC}[{i}]{B} {_duree_texte(s)}")
+        print(f"  {BLANC}[7]{B} pass personnalisé {GRIS}(ex : 30min, 12h, 3j, 45, 2an){B}")
+        print(f"  {GRIS}Le temps commence quand la personne ACTIVE la clé.{B}")
+        d = _demander("Quel pass")
         if d.isdigit() and 1 <= int(d) <= 6:
-            duree = durees[int(d) - 1][1]
+            duree = durees[int(d) - 1]
         elif d == "7":
             duree = _lire_duree(_demander("Combien (12h, 3j, 45, 2an)"))
             if duree is None:
@@ -453,7 +514,8 @@ class Panel:
         _pause()
 
     def direct(self):
-        """Rafraîchi chaque seconde : qui est connecté. B = bloquer/débloquer, Entrée = retour."""
+        """Rafraîchi chaque seconde : qui est connecté, comptes à rebours. B = bloquer/débloquer,
+        S = supprimer, Entrée = retour."""
         touches = _Touches()
         try:
             while True:
@@ -465,16 +527,20 @@ class Panel:
                     print(f"  {GRIS}Aucun outil activé pour l'instant.{B}")
                 else:
                     self.tableau(cles[:25])
-                print(f"\n  {GRIS}[B] bloquer / débloquer   [Entrée] revenir{B}")
+                print(f"\n  {GRIS}[B] bloquer / débloquer   [S] supprimer   [Entrée] revenir{B}")
                 k = touches.attendre(1.0)
                 if k in ("\r", "\n", "\x1b", "0", "q"):
                     return
-                if k in ("b", "B") and cles:
+                if k in ("b", "B", "s", "S") and cles:
                     touches.fermer()
-                    rep = _demander("Numéro à bloquer / débloquer")
+                    sup = k in ("s", "S")
+                    rep = _demander("Numéro à " + ("SUPPRIMER" if sup else "bloquer / débloquer"))
                     if rep.isdigit() and 1 <= int(rep) <= len(cles[:25]):
                         c = cles[int(rep) - 1]
-                        self.base.bloquer(c, not self.base.licences[c]["bloquee"])
+                        if not sup:
+                            self.base.bloquer(c, not self.base.licences[c]["bloquee"])
+                        elif _demander(f"Supprimer {c} ? (o/n)").lower() == "o":
+                            self.base.supprimer(c)
                     touches = _Touches()
         finally:
             touches.fermer()
@@ -485,7 +551,8 @@ class Panel:
             b = not self.base.licences[c]["bloquee"]
             self.base.bloquer(c, b)
             print(f"\n  {ROUGE if b else VERT}{G}{c} : {'bloquée' if b else 'débloquée'}{B}")
-            print(f"  {GRIS}(un outil en ligne le voit au prochain signalement, 90 s max){B}\n")
+            print(f"  {GRIS}(un outil en ligne est coupé en {L.INTERVALLE_SUIVI} s max ; hors ligne : à son"
+                  f" prochain contact, ou quand son compte à rebours arrive à zéro){B}\n")
             _pause()
 
     def prolonger(self):
@@ -497,8 +564,10 @@ class Panel:
             return
         self.base.prolonger(c, d)
         r = self.base.licences[c]
-        fin = _date(r["fin"]) if r["fin"] else ("à vie" if (r["active_le"] or not r["duree"]) else _duree_texte(r["duree"]))
-        print(f"\n  {VERT}{G}✔ {c} : {fin}{B}\n")
+        reste = self.base.reste(c)
+        fin = "" if reste is None else (f" · reste {L.compte(reste)}" if r["active_le"] else " · pas encore activée")
+        print(f"\n  {VERT}{G}✔ {c} : {_duree_texte(r['duree'])}{fin}{B}")
+        print(f"  {GRIS}(l'outil reçoit le nouveau pass à son prochain contact, {L.INTERVALLE_SUIVI} s max s'il est en ligne){B}\n")
         _pause()
 
     def liberer(self):
@@ -512,6 +581,10 @@ class Panel:
         c = self.choisir("SUPPRIMER UNE LICENCE")
         if c and _demander(f"Supprimer {c} définitivement ? (o/n)").lower() == "o":
             self.base.supprimer(c)
+            print(f"\n  {VERT}{G}✔ Supprimée.{B} {GRIS}L'outil en ligne est coupé en {L.INTERVALLE_SUIVI} s max.{B}")
+            print(f"  {GRIS}Hors ligne : coupé à son prochain contact, ou au plus tard quand son compte à rebours")
+            print(f"  (délai hors ligne : {_delai_texte(self.base.delai_hl())}) arrive à zéro — il ne pourra plus le relancer.{B}\n")
+            _pause()
 
     def activer_ce_pc(self):
         self.entete("ACTIVER CE PC (pour toi)")
@@ -522,7 +595,7 @@ class Panel:
         if p not in ("1", "2"):
             return
         produit = PRODUITS[int(p) - 1][0]
-        cle = self.base.creer(produit, 0, "admin (ce PC)")
+        cle = self.base.creer(produit, 0, "admin (ce PC)", hl=HL_ADMIN)
         rep = self.base.demande("activer", {"cle": cle, "pc": L.empreinte_pc(), "marque": produit,
                                             "version": L.VERSION})
         ok = rep.get("ok") and L.ecrire_fichier({"cle": cle, "jeton": rep["jeton"],
@@ -572,7 +645,10 @@ class Panel:
             print(f"  {BLANC}[1]{B} Port du serveur : {BLANC}{self.base.port()}{B} {GRIS}(découverte Wi-Fi : {self.base.port() + 1}){B}")
             print(f"  {BLANC}[2]{B} Adresse publique (Internet) : {BLANC}{', '.join(pub) or '—'}{B}")
             print(f"      {GRIS}ex : ton IP publique ou un nom DynDNS, + le port {self.base.port()} ouvert sur la box{B}")
-            print(f"  {BLANC}[3]{B} Nouvelle paire de clés de signature {GRIS}(coupe TOUTES les licences !){B}")
+            print(f"  {BLANC}[3]{B} Délai hors ligne : {BLANC}{_delai_texte(self.base.delai_hl())}{B}")
+            print(f"      {GRIS}sans contact avec ce panel pendant ce temps, l'outil se coupe et ne se relance plus{B}")
+            print(f"      {GRIS}(chaque contact remet le compteur à neuf ; ce PC doit donc être allumé assez souvent){B}")
+            print(f"  {BLANC}[4]{B} Nouvelle paire de clés de signature {GRIS}(coupe TOUTES les licences !){B}")
             print(f"  {BLANC}[0]{B} Retour")
             c = _demander("Ton choix")
             if c == "1":
@@ -588,6 +664,16 @@ class Panel:
                 self.base.reglages["adresses_publiques"] = [a] if a else []
                 self.base.sauver()
             elif c == "3":
+                s = _lire_duree(_demander("Nouveau délai (ex : 30min, 6h, 24h, 3j ; 10 min à 30 j)"))
+                if s and HL_MIN <= s <= HL_MAX:
+                    self.base.reglages["hors_ligne"] = int(s)
+                    self.base.sauver()
+                    print(f"\n  {VERT}{G}✔ Délai hors ligne : {_delai_texte(s)}{B} {GRIS}(appliqué au prochain contact"
+                          f" de chaque outil){B}\n")
+                else:
+                    print(f"\n  {ROUGE}Délai refusé (entre 10 min et 30 jours).{B}\n")
+                _pause()
+            elif c == "4":
                 if _demander("Tape NOUVELLES CLES pour confirmer") == "NOUVELLES CLES":
                     s, _ = ed.nouvelle_cle()
                     Base._ecrire(self.base.f_cle, s.hex())

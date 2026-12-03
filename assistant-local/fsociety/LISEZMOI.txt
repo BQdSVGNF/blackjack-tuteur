@@ -3,20 +3,24 @@
 
 INSTALLATION
   1. Clic droit sur le .zip > "Extraire tout..."
-  2. Double-clic sur  installer.bat
-     -> copie le tool dans  %LOCALAPPDATA%\fsociety
-     -> cree un raccourci "fsociety" (avec icone) sur le bureau
-  3. Double-clic sur le raccourci "fsociety" du bureau.
+  2. Double-clic sur  lancer_fsociety.bat  (a cote de ce dossier)
+  3. Colle la cle de licence que l'admin t'a donnee.
+  Ce multitool s'ouvre depuis le menu : entree  9 - Network & OSINT.
+  (Il n'a pas de lanceur a part : il passe toujours par le menu et sa licence.)
 
-  Sans installer : double-clic directement sur  lancer.bat
-
-LICENCE (menu fsociety)
-  - Au premier lancement de lancer_fsociety.bat, colle la cle que l'admin t'a
-    donnee (FSOC-XXXXX-XXXXX-XXXXX-XXXX). 1 cle = 1 PC.
+LICENCE
+  - Au premier lancement, colle la cle que l'admin t'a donnee
+    (FSOC-XXXXX-XXXXX-XXXXX-XXXX). 1 cle = 1 PC.
   - Sur le meme Wi-Fi que le panel de l'admin, l'outil le trouve tout seul.
     Sinon : touche A pour taper l'adresse du panel (ou colle CLE@adresse).
-  - Ensuite plus rien a faire. Si le panel est eteint, la licence marche quand
-    meme jusqu'a sa date de fin.
+  - Ton PASS (Pass 24 heures, Pass 7 jours, ... Pass a vie) et le temps qui
+    reste s'affichent EN DIRECT en bas a droite du menu.
+  - L'outil se signale au panel toutes les 15 s. Si l'admin bloque ou supprime
+    la cle, l'outil se coupe (le multitool aussi).
+  - Hors ligne (pas de contact avec le panel) : un COMPTE A REBOURS tourne
+    (24 h par defaut, regle par l'admin), affiche dans le menu. A zero, l'outil
+    s'arrete et ne se relance plus tant qu'il n'a pas revu le panel
+    (meme Wi-Fi, ou son adresse avec A). Chaque contact remet le compteur a neuf.
   - Envoye au panel : la cle, une empreinte anonyme du PC et la version. C'est tout.
 
 PLEIN ECRAN / FENETRE
@@ -73,12 +77,7 @@ DEPUIS LE MENU fsociety (lancer_fsociety.bat, a cote de ce dossier)
 THEMES (communs avec le menu fsociety)
   rouge (d'origine), glace (bleu), matrix (vert), blanc, violet.
   Le theme se choisit dans le menu fsociety : 10 - Theme. Ce multitool suit ce
-  choix, meme lance seul (il lit %LOCALAPPDATA%\fsociety\theme.txt). Sans choix : rouge.
-
-OPTIONS (si lance a la main dans PowerShell)
-  .\fsociety.ps1 -SkipIntro      saute la pluie et l'intro
-  .\fsociety.ps1 -NoFullscreen   demarre en fenetre
-  .\fsociety.ps1 -Palette glace  force un theme (rouge, glace, matrix, blanc, violet)
+  choix. Sans choix : rouge.
 
 SI WINDOWS AFFICHE UN AVERTISSEMENT
   Fichier telecharge d'Internet : clic droit sur le .zip > Proprietes >

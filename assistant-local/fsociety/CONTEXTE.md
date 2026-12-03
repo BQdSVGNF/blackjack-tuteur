@@ -120,6 +120,49 @@ Une fois un masque modifié, il faut le recopier dans `$MaskSrc` ou `$MadeByArt`
 - v3 : « made by » et logo réduits, F11 et redimensionnement sans bug, 33 outils Network/OSINT complets, chiffrement AES-256, chiffrements classiques.
 - Correctif v3 : 8 apostrophes typographiques remplacées. **Le prochain lancement sur le PC de l'utilisateur doit confirmer que le script démarre.**
 
+## 18. Décembre 2026 : pass, coupure en direct, compteur hors ligne, œil 60 i/s, zips propres
+
+**Licences (licence.py / admin/panel.py)**
+- Jeton v2 : `{"v":2, cle, marque, pc, fin (0 = vie), duree (s, 0 = vie), emis, hl, panels}`.
+  `hl` = limite hors ligne = émission + « Délai hors ligne » du panel (24 h par défaut, 10 min–30 j,
+  Réglages [3]). `etat_local()` → `"hors_ligne"` passé `hl`, `"horloge"` si l'heure du PC recule
+  de plus de 10 min (on retient l'heure max vue : champ `horloge` de licence.json). Ancien jeton
+  v1 (sans `hl`) → doit revoir le panel une fois.
+- `nom_pass(duree)` : Pass à vie / Pass 24 heures / Pass N jours / Pass 1 an / Pass N heures.
+  `statut_texte()` : « Pass 7 jours · reste 6 j 23:59:12 [· hors ligne : coupure dans 23:59:27] »,
+  affiché EN DIRECT à droite de la saisie du menu animé (fsociety.py `_image_menu`).
+- Suivi : `INTERVALLE_SUIVI = 15` s ; le fil vérifie aussi chaque seconde la fin du pass et `hl`
+  (`surveiller_local`). Coupure → `licence.ETAT["bloquee"]` : `_choix_anime` rend la main tout de
+  suite, le multitool (`_executer_sous_licence` : Popen + attente 1 s) est arrêté (il n'écrit que
+  des fichiers neufs). « inconnue » pendant le suivi = « supprimée par l'admin ». La raison est
+  gardée (`coupee` dans licence.json) → montrée sur l'écran d'activation à la relance.
+- Refus SIGNÉS : le panel joint `preuve` = jeton {cle, pc, erreur, t} ; le client n'efface son
+  jeton que si la preuve est valable, pour SA clé et SON PC, et récente (15 min). Un faux panel
+  sur le réseau ne peut donc couper personne (refus non signé = traité comme « hors ligne »).
+- Compteur à zéro au lancement → écran RECONNEXION ([Entrée] réessayer, [A] adresse, 0 quitter).
+- Panel : liste avec colonnes pass / reste / coupé hors ligne dans (`hl_fin` = l'heure écrite dans
+  le dernier jeton) ; [S] supprimer dans « En direct » ; limite 240 requêtes/min/IP ; licence
+  « Activer CE PC » sans compteur (`hl` 10 ans). Prolonger ajoute aussi à `duree` (nom du pass).
+- Plus de lanceurs à part pour le multitool (installer.bat / lancer.bat supprimés) : il ne
+  s'ouvre que depuis le menu (entrée 9). Le .ps1 lui-même n'a PAS de contrôle de licence
+  (PowerShell non testable ici) : quelqu'un qui le lance à la main dans PowerShell le contourne.
+- Tests : scratchpad `test_licences.py` (50 cas) et `x4lt_test/e2e_coupure.py` (dans l'appli).
+
+**Œil fenêtre (oeil_fenetre.py)** : IPS = 60 ; `Oeil._prepare()` précalcule tout ce qui ne
+dépend pas du regard (rendu identique case par case, 3,4 → 2,0 ms) ; `_dessiner` ne retouche que
+les lignes changées et seulement les couleurs présentes, sans espaces de tête (coords) ; textes
+du bas posés seulement s'ils changent (HUD 10 fois/s) ; lissage selon le temps écoulé (même
+vitesse à 30 ou 60 i/s) ; cadence fixe ; Windows : `timeBeginPeriod(1)` pendant l'animation
+(sinon minuterie à 15,6 ms → plafond ~30 i/s). Mesuré ici (Xeon 2,3 GHz, Xvfb) : 28 → ~44 i/s
+souris en mouvement permanent.
+
+**Zips** : jeu de Black Jack, stratégie, entraîneur, IA (ia.py, Modelfile, lancer_ia.bat),
+académie, apercu.bat, mots_glitch.py, logo_glace.rgb supprimés du dépôt ; ~1600 lignes mortes
+retirées d'interface.py. `construire_zips.py` passe AUSSI le code Python en X4LT (noms,
+`FSOC`→`X4LT`, coffre `.x4lt` / `X4LTV1`, multitool `X4LT1`), génère un marque.py X4LT seul, et
+REFUSE un zip qui contient « blackjack / clearjack / croupier / ollama » (les deux) ou « fsoc /
+Mr. Robot » (X4LT), ou du Python qui ne compile pas.
+
 ## 17. Deux marques : fsociety et X4LT (même code)
 
 - `marque.py` lit `marque.json` (à côté) : `{"id": "fsociety"}` ou `{"id": "x4lt"}` ; sans fichier → fsociety.

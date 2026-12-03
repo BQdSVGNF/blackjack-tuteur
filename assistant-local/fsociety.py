@@ -256,7 +256,8 @@ def _entete(sous_titre, grand=False):
             _ecrire(l)
         _ecrire(_signature())
     else:
-        _ecrire(_centrer(C_FSOC + ui.GRAS + "f" + C_TEXTE + " s o c i e t y", 15))
+        espace = " ".join(NOM)
+        _ecrire(_centrer(C_FSOC + ui.GRAS + espace[0] + C_TEXTE + espace[1:], len(espace)))
     _ecrire()
     if sous_titre:
         trait = "─" * min(W - 8, 74)
@@ -855,12 +856,10 @@ _fsoc_intro_vue = False                          # l'intro (pluie + « made by C
 
 
 def _chemin_fsociety():
-    """fsociety.ps1 : le dossier « fsociety » livré à côté, sinon la copie
-    installée par son installer.bat (%LOCALAPPDATA%\\fsociety)."""
+    """fsociety.ps1 : dans le dossier « fsociety » livré à côté (il ne se lance que
+    depuis ce menu, donc avec la licence)."""
     d = marque.M["dossier"]
     candidats = [os.path.join(_DOSSIER, d, d + ".ps1"), os.path.join(_DOSSIER, "fsociety", "fsociety.ps1")]
-    if os.environ.get("LOCALAPPDATA"):
-        candidats.append(os.path.join(os.environ["LOCALAPPDATA"], d, d + ".ps1"))
     return next((c for c in candidats if os.path.isfile(c)), None)
 
 
@@ -909,12 +908,34 @@ def reseau_osint():
     if _fsoc_intro_vue:
         args.append("-SkipIntro")
     try:
-        subprocess.call(args)
+        _executer_sous_licence(args)
     except KeyboardInterrupt:
         pass
     finally:
         _fsoc_intro_vue = True
         _apres_fsociety()
+
+
+def _executer_sous_licence(args):
+    """Comme subprocess.call, mais si la licence est coupée pendant que le programme tourne
+    (supprimée / bloquée par l'admin, pass terminé, compteur hors ligne à zéro), on l'arrête.
+    (Le multitool n'écrit que des fichiers NEUFS : l'arrêter ne casse rien.)"""
+    p = subprocess.Popen(args)
+    try:
+        while True:
+            try:
+                return p.wait(timeout=1)
+            except subprocess.TimeoutExpired:
+                if licence.ETAT["bloquee"]:
+                    p.terminate()
+                    try:
+                        p.wait(timeout=3)
+                    except subprocess.TimeoutExpired:
+                        p.kill()
+                    return None
+    except BaseException:
+        p.kill()
+        raise
 
 
 def _menu_items(items):
@@ -1287,9 +1308,20 @@ def _image_menu(W, H, d, t, entree, glitch, texte, message):
         _poser(grille, y, len(invite), vis, C_TEXTE)
         if int(t * 2) % 2 == 0:
             _poser(grille, y, len(invite) + len(vis), "█", C_TEXTE)
+        xm = len(invite) + len(vis) + 3
         if message:                                  # à droite de la saisie
-            xm = len(invite) + len(vis) + 3
             _poser(grille, y, xm, message[:max(W - xm - 1, 0)], C_ALERTE)
+            xm += len(message) + 3
+        st = licence.statut_texte()                  # le pass + le temps qui reste, en direct
+        if st and W - len(st) - 2 >= xm:
+            hors = st.find(" · hors ligne")
+            nom, _, reste = (st if hors < 0 else st[:hors]).partition(" · ")
+            xs = W - len(st) - 2
+            _poser(grille, y, xs, nom, C_FSOC + ui.GRAS)             # « Pass 7 jours »
+            if reste:
+                _poser(grille, y, xs + len(nom), " · " + reste, C_TEXTE)
+            if hors >= 0:
+                _poser(grille, y, xs + hors, st[hors:], C_ALERTE)
     return grille
 
 
@@ -1312,6 +1344,8 @@ def _choix_anime(premiere):
             texte, message, t_msg = "", "", 0.0
             prochain_gl, fin_gl = 9.0 + random.random() * 4, 0.0
             while True:
+                if licence.ETAT["bloquee"]:           # coupée en direct → menu_principal prévient
+                    return ""
                 if ui._dim() != taille:              # 1re image, ou fenêtre redimensionnée
                     taille = ui._dim()
                     W, H = max(taille[0] - 1, 20), max(taille[1] - 1, 8)
@@ -1410,8 +1444,9 @@ def _ecran_activation_titre(sous_titre="ACTIVATION"):
 
 
 def ecran_licence():
-    """Licence donnée par l'admin (panel X4LT) : 1 clé = 1 PC, durée choisie par l'admin.
-    Déjà activé sur ce PC → on passe direct (et on se signale au panel en arrière-plan).
+    """Licence donnée par l'admin (panel X4LT) : 1 clé = 1 PC, un « pass » (24 heures, 7 jours,
+    … à vie). Déjà activé sur ce PC → on passe direct (et on se signale au panel en arrière-plan).
+    Compteur hors ligne à zéro → il faut revoir le panel (écran « reconnexion »).
     Sinon on demande la clé ; l'outil trouve le panel sur le Wi-Fi tout seul, ou on tape
     son adresse (A). 0 → on quitte. Renvoie True si la licence est bonne."""
     ok, info = licence.etat_local()
@@ -1419,9 +1454,16 @@ def ecran_licence():
         licence.demarrer_suivi()
         return True
     _vider_clavier()
-    message = {"expiree": "Ta licence a expiré. Demande une nouvelle clé à l'admin.",
-               "autre_pc": "La licence enregistrée n'est pas pour ce PC : il faut une nouvelle clé.",
-               }.get(info, "")
+    if info in ("hors_ligne", "horloge"):
+        r = _ecran_reconnexion(info)
+        if r is True:
+            licence.demarrer_suivi()
+            return True
+        if r is False:
+            return False
+        info = r                                         # coupée entre-temps (supprimée, bloquée…)
+    message = {"autre_pc": "La licence enregistrée n'est pas pour ce PC : il faut une nouvelle clé.",
+               "jeton": ""}.get(info, licence.ERREURS.get(info, ""))
     adresse = None
     ex = licence.marque.M["prefixe"] + "-XXXXX-XXXXX-XXXXX-XXXX"
     while True:
@@ -1460,14 +1502,58 @@ def ecran_licence():
             continue
         _ecran_activation_titre("ACTIVÉ")
         _ecrire("  " + C_OK + ui.GRAS + "✔ " + licence.marque.NOM + " est activé sur ce PC. hello, friend.")
-        _ecrire("  " + C_DISCRET + "clé : " + r["cle"] + "  ·  licence " + licence.texte_fin(r))
+        _ecrire("  " + C_TEXTE + ui.GRAS + licence.texte_fin(r) + C_DISCRET + "  ·  clé : " + r["cle"])
+        _ecrire("  " + C_DISCRET + "Hors ligne, l'outil marche encore " + licence.compte(
+            (r.get("hl") or 0) - (r.get("emis") or 0)) + " sans revoir le panel, puis il se coupe.")
         licence.demarrer_suivi()
-        time.sleep(1.6)
+        time.sleep(2.2)
         return True
 
 
+def _ecran_reconnexion(raison):
+    """Compteur hors ligne à zéro : l'outil ne démarre plus tant qu'il n'a pas revu le
+    panel. → True (reconnecté), False (quitter) ou un code de coupure (supprimée…)."""
+    adresse = None
+    message = licence.ERREURS.get(raison, "")
+    while True:
+        _ecran_activation_titre("RECONNEXION")
+        _ecrire("  " + C_DANGER + ui.GRAS + "Le compte à rebours hors ligne est arrivé à zéro.")
+        _ecrire("  " + C_TEXTE + "Pour continuer, l'outil doit revoir le panel de l'admin "
+                "(même Wi-Fi, ou son adresse).")
+        _ecrire()
+        if adresse:
+            _ecrire("  " + C_DISCRET + "Panel : " + C_TEXTE + adresse)
+        _ecrire("  " + C_DISCRET + "[Entrée] réessayer   ·   [A] taper l'adresse du panel   ·   0 = quitter")
+        if message:
+            _ecrire()
+            _ecrire("  " + C_DANGER + message)
+        rep_ = _demander("Ton choix").lower().strip()
+        if rep_ in ("0", "q", "quitter", "exit"):
+            return False
+        if rep_ == "a":
+            adresse = _demander("Adresse du panel (ex : 192.168.1.20 ou 192.168.1.20:8765)").strip() or None
+            if not adresse:
+                continue
+            d = licence.lire_fichier()                   # on la retient pour les prochaines fois
+            d["panels"] = [adresse] + [x for x in d.get("panels", []) if x != adresse]
+            licence.ecrire_fichier(d)
+        _ecrire()
+        _ecrire("  " + C_DISCRET + "Recherche du panel…")
+        r = licence.verifier_en_ligne(chercher=True, timeout=3.0)
+        if r == "ok":
+            ok, info = licence.etat_local()
+            if ok:
+                return True
+            r = info
+        if r in ("supprimee", "bloquee", "expiree", "autre_pc"):
+            licence.ETAT.update(bloquee=False, message="")
+            return r
+        message = licence.ERREURS["injoignable"] if r == "hors_ligne" else licence.ERREURS.get(r, r)
+
+
 def licence_coupee():
-    """L'admin a bloqué la clé en direct (ou elle a expiré) : on prévient et on quitte."""
+    """Licence coupée en direct (supprimée / bloquée / libérée par l'admin, pass terminé,
+    compteur hors ligne à zéro) : on prévient et on quitte."""
     if not licence.ETAT["bloquee"]:
         return False
     _ecran_activation_titre("LICENCE")

@@ -10,19 +10,22 @@ La première fois, Windows demande « Autoriser Python sur les réseaux privés 
 (Sinon les PC du Wi-Fi ne peuvent pas joindre le panel.) Le Wi-Fi doit être en réseau « Privé ».
 
 CE QUE TU PEUX FAIRE
-  1  Créer une licence : fsociety ou X4LT, durée 1 j / 7 j / 30 j / 90 j / 1 an / à vie / autre
-     (ex : 12h, 3j, 45, 2an). La durée commence quand la personne ACTIVE la clé.
+  1  Créer une licence : fsociety ou X4LT, un PASS : Pass 24 heures / 7 jours / 30 jours /
+     90 jours / 1 an / à vie / personnalisé (ex : 30min, 12h, 3j, 45, 2an).
+     Le temps commence quand la personne ACTIVE la clé.
      La clé est copiée dans le presse-papiers : colle-la à la personne.
-  2  Liste des licences : en ligne / hors ligne / pas activée / bloquée / expirée, date de fin.
-  3  En direct : qui utilise l'outil MAINTENANT (rafraîchi chaque seconde). [B] = bloquer.
-  4  Bloquer / débloquer : l'outil de la personne est coupé à son prochain contact (90 s max).
-  5  Prolonger : ajouter du temps, ou passer à vie.
+  2  Liste des licences : le pass, le temps qui RESTE (compte à rebours), en ligne / hors
+     ligne / pas activée / bloquée / expirée, et « coupé hors ligne dans » (voir plus bas).
+  3  En direct : pareil, rafraîchi chaque seconde. [B] = bloquer, [S] = supprimer.
+  4  Bloquer / débloquer : l'outil de la personne est coupé en 15 s max s'il est en ligne.
+  5  Prolonger : ajouter du temps (Pass 7 jours + 7 j = Pass 14 jours), ou passer à vie.
   6  Libérer le PC : la même clé pourra être activée sur un autre PC (l'ancien est coupé).
-  7  Supprimer une licence.
+  7  Supprimer une licence : l'outil en ligne est coupé en 15 s max (même s'il est sur le
+     menu ou dans le multitool), et il ne peut plus se relancer.
   8  Activer CE PC : une licence à vie pour toi, installée directement.
   9  Préparer les zips à envoyer : met l'adresse de ton panel dans fsociety.zip et X4LT.zip
      (dossier a_envoyer). C'est CES zips-là qu'il faut envoyer aux gens.
- 10  Réglages : port, adresse Internet, nouvelle paire de clés.
+ 10  Réglages : port, adresse Internet, DÉLAI HORS LIGNE, nouvelle paire de clés.
 
 1 CLÉ = 1 PC
   La clé se lie au premier PC qui l'active. Si quelqu'un copie l'outil (ou le fichier de
@@ -36,10 +39,17 @@ COMMENT LES OUTILS TROUVENT LE PANEL
   · Depuis Internet (pas le même Wi-Fi) : ouvre le port TCP 8765 sur ta box vers ce PC,
     et mets ton IP publique (ou un nom DynDNS) dans Réglages, puis refais le menu 9.
 
-PANEL ÉTEINT ?
-  Les licences déjà activées continuent de marcher jusqu'à leur date de fin.
-  Il faut le panel allumé seulement pour ACTIVER une nouvelle clé, et pour voir / bloquer
-  en direct.
+PANEL ÉTEINT / PERSONNE HORS RÉSEAU : LE COMPTE À REBOURS
+  Chaque outil se signale au panel toutes les 15 s. Sans contact (panel éteint, pas le même
+  réseau…), un compte à rebours tourne chez la personne (affiché dans son menu) :
+  24 h par défaut, réglable dans Réglages (de 10 min à 30 jours).
+  À zéro, l'outil s'arrête et NE SE RELANCE PLUS tant qu'il n'a pas revu le panel.
+  Dès qu'il revoit le panel, le compteur repart à neuf.
+  → Une licence supprimée ou bloquée pendant que la personne est hors réseau est coupée à
+    son prochain contact, ou au plus tard quand son compte à rebours arrive à zéro.
+  → Donc : allume le panel au moins une fois par « délai hors ligne », sinon TOUT LE MONDE
+    finit coupé (ta licence « Activer CE PC » n'a pas ce compteur).
+  Reculer l'horloge du PC ne rallonge rien (l'outil le détecte).
 
 CE QUI EST ENVOYÉ PAR LES OUTILS
   La clé, une empreinte anonyme du PC (un hachage, pas son nom) et la version. C'est tout.

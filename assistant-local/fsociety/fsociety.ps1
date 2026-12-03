@@ -4,7 +4,7 @@
     Multitool Network / OSINT / chiffrement aux couleurs de MR. ROBOT.
     Plein écran au lancement, F11 pour passer en fenêtre : l'affichage s'adapte à toutes les tailles.
 
-    Lancement : double-clic sur lancer.bat   (ou installer.bat pour créer un raccourci sur le bureau)
+    Lancement : depuis le menu fsociety (lancer_fsociety.bat), entrée 9 - Network & OSINT.
 
     Options   : -SkipIntro      saute la pluie et l'intro
                 -NoFullscreen   ne passe pas en plein écran

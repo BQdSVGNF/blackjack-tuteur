@@ -25,7 +25,7 @@ import interface as ui
 
 MAGIC = b"FSOCV1\x00\x00"          # 8 octets : coffre fsociety
 EXT = ".fsoc"
-MAGIC_ANCIEN = b"BJVLT1\x00\x00"   # anciens fichiers du coffre Black Jack : on sait toujours les ouvrir
+MAGIC_ANCIEN = b"BJVLT1\x00\x00"   # ancien format du coffre (premières versions) : toujours lisible
 EXT_ANCIENNE = ".bjv"
 EXTS = (EXT, EXT_ANCIENNE)
 ITERATIONS_DEFAUT = 300_000
@@ -126,7 +126,7 @@ def chiffrer_fichier(chemin_src, mot_de_passe, iterations=ITERATIONS_DEFAUT):
 
 
 def dechiffrer_fichier(chemin_src, mot_de_passe):
-    """Déchiffre vers le nom d'origine (sans .fsoc ni .bjv), jamais d'écrasement.
+    """Déchiffre vers le nom d'origine (sans l'extension du coffre), jamais d'écrasement.
     Peut lever ValueError/PermissionError (voir dechiffrer_octets)."""
     with open(chemin_src, "rb") as f:
         conteneur = f.read()
@@ -217,7 +217,7 @@ def ecran_chiffrer_fichier():
 def ecran_dechiffrer_fichier():
     ui.effacer()
     ui.info("\n  ♦ COFFRE — déchiffrer UN fichier\n", ui.CYAN)
-    chemin = ui.demander_texte("Chemin du fichier .fsoc (ou ancien .bjv) à déchiffrer").strip().strip('"').strip("'")
+    chemin = ui.demander_texte("Chemin du fichier .fsoc à déchiffrer").strip().strip('"').strip("'")
     if not chemin:
         return
     if not os.path.isfile(chemin):
@@ -261,7 +261,7 @@ def ecran_chiffrer_dossier():
         return
     fichiers = lister_fichiers(dossier, exclure_suffixe=EXTS)
     if not fichiers:
-        ui.info("\n  Rien à chiffrer : aucun fichier (hors .fsoc / .bjv déjà présents).", ui.OR)
+        ui.info("\n  Rien à chiffrer : aucun fichier (hors fichiers .fsoc déjà présents).", ui.OR)
         ui.attendre_touche()
         return
     taille = sum(os.path.getsize(f) for f in fichiers if os.path.isfile(f))
@@ -311,7 +311,7 @@ def ecran_chiffrer_dossier():
 def ecran_dechiffrer_dossier():
     ui.effacer()
     ui.info("\n  ♦ COFFRE — déchiffrer UN DOSSIER\n", ui.CYAN)
-    ui.info("  Le même mot de passe est utilisé pour tous les fichiers .fsoc (et anciens .bjv) du dossier.", ui.DISCRET)
+    ui.info("  Le même mot de passe est utilisé pour tous les fichiers .fsoc du dossier.", ui.DISCRET)
     dossier = ui.demander_texte("Chemin du dossier à déchiffrer").strip().strip('"').strip("'")
     if not dossier:
         return
@@ -321,7 +321,7 @@ def ecran_dechiffrer_dossier():
         return
     fichiers = lister_fichiers(dossier, suffixe=EXTS)
     if not fichiers:
-        ui.info("\n  Aucun fichier .fsoc (ni ancien .bjv) trouvé dans ce dossier.", ui.OR)
+        ui.info("\n  Aucun fichier .fsoc trouvé dans ce dossier.", ui.OR)
         ui.attendre_touche()
         return
     ui.info(f"\n  {len(fichiers)} fichier(s) chiffré(s) trouvé(s).", ui.TEXTE)
