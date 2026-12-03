@@ -120,6 +120,26 @@ Une fois un masque modifié, il faut le recopier dans `$MaskSrc` ou `$MadeByArt`
 - v3 : « made by » et logo réduits, F11 et redimensionnement sans bug, 33 outils Network/OSINT complets, chiffrement AES-256, chiffrements classiques.
 - Correctif v3 : 8 apostrophes typographiques remplacées. **Le prochain lancement sur le PC de l'utilisateur doit confirmer que le script démarre.**
 
+## 14. Œil « encre » (par défaut) : l'œil de la vidéo TikTok de référence
+
+- Style choisi dans Thème (menu 10, choix 9 « encre » / 10 « réaliste »), rangé dans `%LOCALAPPDATA%\fsociety\oeil.txt`.
+  `appliquer_theme` pose `ui.OEIL["rendu"]` (= `STYLE_OEIL`) et `ui.OEIL["encre"]` (couleur des rayons, clé `encre`
+  de chaque thème). Black Jack n'est pas concerné (sans `rendu`, l'œil v2 reste).
+- `interface._dessiner_oeil` aiguille vers `_dessiner_oeil_encre` ; `_oeil_geo` vers `_encre_geo` (amande ≈ 1,8:1,
+  `Wx = 3,7·Hy`, iris `Ri = 1,42·Hy` donc COUPÉ par les paupières, pupille 0,43 de l'iris).
+- Rendu case par case, en glyphes lourds : blanc `$`, rayons rouges `&8B`, coins `MW`, reflets `@M&#W` tramés.
+  Iris : 9 grands pétales rouges + fins rayons (sinus irréguliers), bande blanche extérieure, anneau sombre (limbe).
+  Contour noir autour de l'amande (bord des paupières, cils). « Lueur » : fond = couleur × 0,16 (`OEIL["encre_fond"]`).
+- Peau (`_peau_encre`) calculée UNE fois par (taille, graine, couleurs) : bruit lisse (3 échelles), éclats blancs/rouges
+  (plus nombreux en bas à gauche), vignette ; ses cases n'ont PAS de fond → la pluie d'ambiance passe dessus
+  (`_ambiance`). Lignes du slogan et de l'invite vidées.
+- Parasites `_glitch_encre` : bandes décalées avec dédoublement RVB (franges cyan / rouges, couleurs retrouvées via
+  `_RGB_TXT`), traits horizontaux ; une fois sur 3 « fort ». Aussi pendant le frisson (pupille minuscule).
+- Suivi de la souris (`interface._souris`, Windows seulement, ctypes : `GetCursorPos` + rectangle de la fenêtre
+  racine de la console, sinon l'écran) : pendant l'attente le regard suit le curseur, puis reprend ses micro-saccades
+  6 s après le dernier mouvement. Rien n'est enregistré. Cache des yeux au pas de 0,5 case.
+- Coût : ~2–3 ms par image à 120×30, ~8–16 ms à 212×54 (la peau : ~10–30 ms, une seule fois).
+
 ## 13. Clé d'activation (au démarrage)
 
 - `licence.py` : clés hors ligne `FSOC-XXXXX-XXXXX-CCCC` (CCCC = somme de contrôle SHA-256 des 2 premiers blocs,

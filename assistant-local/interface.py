@@ -190,6 +190,47 @@ def agrandir_fenetre():
         pass
 
 
+_souris_dll = None
+
+
+def _souris():
+    """Position de la souris (Windows) par rapport au centre de l'œil dans la fenêtre :
+    (-1..1, -1..1), ou None. Elle sert UNIQUEMENT à faire suivre le regard de l'œil
+    d'accueil ; rien n'est enregistré ni envoyé nulle part."""
+    global _souris_dll
+    if os.name != "nt":
+        return None
+    try:
+        import ctypes
+        from ctypes import wintypes
+        if _souris_dll is None:
+            u = ctypes.WinDLL("user32")              # copie à part : n'altère pas windll.user32
+            k = ctypes.WinDLL("kernel32")
+            k.GetConsoleWindow.restype = ctypes.c_void_p
+            u.GetAncestor.argtypes = [ctypes.c_void_p, wintypes.UINT]
+            u.GetAncestor.restype = ctypes.c_void_p
+            u.GetWindowRect.argtypes = [ctypes.c_void_p, ctypes.POINTER(wintypes.RECT)]
+            _souris_dll = (u, k)
+        u, k = _souris_dll
+        pt = wintypes.POINT()
+        if not u.GetCursorPos(ctypes.byref(pt)):
+            return None
+        rc = wintypes.RECT()
+        hwnd = k.GetConsoleWindow()
+        if hwnd:
+            hwnd = u.GetAncestor(hwnd, 3) or hwnd    # GA_ROOTOWNER : la vraie fenêtre (Windows Terminal)
+        if not (hwnd and u.GetWindowRect(hwnd, ctypes.byref(rc))
+                and rc.right - rc.left > 200 and rc.bottom - rc.top > 150):
+            rc.left, rc.top = 0, 0                   # sinon : l'écran entier (on est en plein écran)
+            rc.right, rc.bottom = u.GetSystemMetrics(0), u.GetSystemMetrics(1)
+        w, h = rc.right - rc.left, rc.bottom - rc.top
+        if w <= 0 or h <= 0:
+            return None
+        return ((pt.x - (rc.left + w * 0.5)) / (w * 0.5), (pt.y - (rc.top + h * 0.45)) / (h * 0.5))
+    except Exception:
+        return None
+
+
 def initialiser():
     """Active les couleurs et bascule sur un ÉCRAN ALTERNATIF (comme vim/htop) :
     pas d'historique de défilement, donc pas de doublons ni d'intro « scrollable »."""
@@ -1008,6 +1049,8 @@ def _oeil_geo(W, H):
     Wx = demi-largeur (colonnes), Hy = demi-hauteur (cellules), Ri = rayon
     vertical de l'iris (cellules). L'amande est couplée ~2.5:1 (largeur:hauteur
     visuelle) pour rester naturelle quelle que soit la taille de la fenêtre."""
+    if OEIL.get("rendu") == "encre":
+        return _encre_geo(W, H)
     cx = W // 2
     cy = int(H * 0.455)
     hy_vert = max(min(cy - 1, (H - cy) - 5), 3)      # place laissée en bas (slogan)
@@ -1039,6 +1082,8 @@ def _dessiner_oeil(grille, W, H, ouv, gx, gy, dil, f, veines=1.0, ri_scale=1.0):
     · blanc ombré en sphère, coins rosés, larme brillante, veines (selon le style) ;
     · paupières avec pli, bord humide et vrais cils courbés.
     ouv 0→1 ouverture · gx,gy regard · dil pupille · ri_scale taille de l'iris."""
+    if OEIL.get("rendu") == "encre":
+        return _dessiner_oeil_encre(grille, W, H, ouv, gx, gy, dil, f, veines, ri_scale)
     cx, cy, Wx, Hy, Ri, _, _ = _oeil_geo(W, H)
     cyp = 2.0 * cy                               # centre vertical (sous-pixels)
     Hyp = 2.0 * Hy                               # demi-hauteur de l'ouverture (sous-pixels)
@@ -1322,6 +1367,314 @@ def _dessiner_oeil(grille, W, H, ouv, gx, gy, dil, f, veines=1.0, ri_scale=1.0):
             grow[x] = ("▀", txt(*q(ct if ct is not None else FB)), fond(*q(cb if cb is not None else FB)))
 
 
+# ---------- Œil « ENCRE » : tout en caractères, 3 tons (noir, rouge, blanc) ----------
+# Comme un œil photocopié en ASCII : chaque case est un glyphe lourd ($ & W M @ 8),
+# la couleur porte la lumière. Iris énorme (coupé par les paupières) strié de rayons
+# rouges et blancs, grosse pupille noire avec deux reflets, peau texturée tout autour
+# (taches sombres + éclats blancs), parasites RVB (rouge / cyan). OEIL["rendu"]="encre".
+
+_RGB_TXT = {}                                       # code couleur → (r, g, b) (pour les parasites)
+
+
+def _tx(r, g, b):
+    s = _txt(r, g, b)
+    if s not in _RGB_TXT:
+        _RGB_TXT[s] = (r, g, b)
+    return s
+
+
+def _q8(v):
+    v = int(v) & ~3 if v > 0 else 0                 # couleurs arrondies : moins d'écritures console
+    return 255 if v > 255 else v
+
+
+def _encre_geo(W, H):
+    """Amande ≈ 2:1 à l'écran, plus ronde que l'œil v2 ; l'iris (Ri, en lignes) est
+    PLUS HAUT que l'ouverture : les paupières le coupent en haut et en bas."""
+    cx = W // 2
+    cy = int(H * 0.45)
+    place = (H - cy) - 5                            # sous l'œil : slogan + invite
+    Hy = max(min(cy - 0.5, float(place), W * 0.44 / 3.7), 3.0)
+    Wx = max(min(3.7 * Hy, W * 0.44), 12.0)
+    Ri = Hy * 1.42
+    r_slogan = min(int(cy + Hy) + 2, H - 3)
+    r_invite = min(int(cy + Hy) + 4, H - 1)
+    return cx, cy, Wx, Hy, Ri, r_slogan, r_invite
+
+
+def _bruit_valeur(W, H, sx, sy, rng):
+    """Bruit lisse (valeurs aléatoires interpolées) : taches de la peau."""
+    gw, gh = int(W / sx) + 3, int(H / sy) + 3
+    g = [[rng.random() for _ in range(gw)] for _ in range(gh)]
+    out = []
+    for y in range(H):
+        fy = y / sy; iy = int(fy); ty = fy - iy; ty = ty * ty * (3 - 2 * ty)
+        r0, r1 = g[iy], g[iy + 1]
+        row = []
+        for x in range(W):
+            fx = x / sx; ix = int(fx); tx = fx - ix; tx = tx * tx * (3 - 2 * tx)
+            a = r0[ix] + (r0[ix + 1] - r0[ix]) * tx
+            b = r1[ix] + (r1[ix + 1] - r1[ix]) * tx
+            row.append(a + (b - a) * ty)
+        out.append(row)
+    return out
+
+
+_GL_PEAU = "W&M8%W&B"
+_GL_ECLAT = "W&MW&@W"
+_GL_ROUGE = "&&8&&&B&"
+_GL_BLANC = "$$$$$$$S"
+_GL_REFLET = "@M&#W@&M"
+_peau_cache = {}
+
+
+def _encre_couleurs():
+    st = OEIL
+    acc = st.get("encre") or (250, 60, 76)
+    bl = st.get("encre_blanc") or (240, 236, 236)
+    return acc, bl, st["fond"]
+
+
+def _peau_encre(W, H):
+    """La peau autour de l'œil (fixe pour un lancement → calculée une fois) :
+    grille de cases + table d'aléa par case (choix des glyphes, tramage)."""
+    acc, bl, fb = _encre_couleurs()
+    cle = (W, H, _oeil_seed, acc, bl, fb)
+    if cle in _peau_cache:
+        return _peau_cache[cle]
+    if len(_peau_cache) > 6:
+        _peau_cache.clear()
+    rng = random.Random(_oeil_seed * 7 + 13)
+    cx, cy, Wx, Hy, _, r_slogan, r_invite = _encre_geo(W, H)
+    V1 = _bruit_valeur(W, H, 9.0, 3.5, rng)         # grandes taches
+    V2 = _bruit_valeur(W, H, 3.5, 1.6, rng)         # taches moyennes
+    V3 = _bruit_valeur(W, H, 4.5, 1.1, rng)         # éclats (étirés : rides, cils)
+    R = [[rng.random() for _ in range(W)] for _ in range(H)]
+    vide = (" ", None, None)
+    g = []
+    for y in range(H):
+        row = []
+        ny = (y - cy) / Hy
+        for x in range(W):
+            nx = (x - cx) / Wx
+            e = math.hypot(nx, ny)                  # ≈ 1 au bord de l'amande
+            r = R[y][x]
+            m = 0.55 * V1[y][x] + 0.30 * V2[y][x] + 0.15 * r
+            # vignette : la peau s'éteint vers les bords de l'écran
+            bx = min(x, W - 1 - x) / max(W * 0.10, 1.0)
+            by = min(y, H - 1 - y) / max(H * 0.12, 1.0)
+            vig = min(1.0, bx, by)
+            if e < 1.0:                              # paupières (visibles quand l'œil se ferme)
+                L = (0.20 + 0.30 * m) * (0.65 + 0.35 * (1.0 - abs(ny)))
+            else:
+                proche = 1.0 - min((e - 1.0) / 1.6, 1.0)
+                L = (m - 0.30) * (0.22 + 0.40 * proche)
+                if ny < 0 and 1.12 < e < 1.42:       # pli de la paupière haute : ombre
+                    L *= 0.35
+                L *= vig
+            ch = _GL_PEAU[int(r * 8) % 8]
+            col = None
+            if e >= 1.06:                            # éclats de lumière sur la peau
+                anneau = max(0.0, 1.0 - abs(e - 1.55) / 1.0)
+                bas_g = max(0.0, -nx) * max(0.0, ny) # lumière qui vient d'en bas à gauche
+                dens = anneau * (0.55 + 1.2 * bas_g) * vig
+                s = V3[y][x]
+                if s > 0.78 - 0.16 * dens and r > 0.38 and dens > 0.15:
+                    k = min((s - 0.52) * 2.2, 1.0) * (0.55 + 0.45 * dens)
+                    base = (bl[0] * 0.92, bl[1] * 0.80, bl[2] * 0.82) if r > 0.55 else acc
+                    col = (base[0] * k, base[1] * k, base[2] * k)
+                    ch = _GL_ECLAT[int(r * 7) % 7]
+            if col is None:
+                if L < 0.05:
+                    row.append(vide)
+                    continue
+                k = min(L * 1.5, 1.0)
+                col = (acc[0] * k * 0.55, acc[1] * k * 0.45, acc[2] * k * 0.48)
+            row.append((ch, _tx(_q8(col[0]), _q8(col[1]), _q8(col[2])), None))
+        g.append(row)
+    for yy in (r_slogan, r_slogan + 1, r_invite):   # bandes noires pour le slogan et l'invite
+        if 0 <= yy < H and yy > cy + Hy:
+            g[yy] = [vide] * W
+    _peau_cache[cle] = (g, R)
+    return g, R
+
+
+def _dessiner_oeil_encre(grille, W, H, ouv, gx, gy, dil, f, veines=1.0, ri_scale=1.0):
+    cx, cy, Wx, Hy, Ri, _, _ = _encre_geo(W, H)
+    peau, R = _peau_encre(W, H)
+    for y in range(min(H, len(grille))):
+        grille[y] = peau[y][:]
+    acc, bl, fb = _encre_couleurs()
+    A = _ASP
+    icx, icy = cx + gx, cy + gy
+    Riy = max(Ri * (1.0 - (1.0 - ri_scale) * 0.30), 1.0)     # l'iris ne rétrécit qu'un peu…
+    pupf = max(min(0.43 * dil, 0.97), 0.05)                  # … c'est la pupille qui réagit
+    rp = pupf * Riy
+    seed = (_oeil_seed % 628) / 100.0
+    sang = OEIL.get("sang", 1.0) * (0.6 + 0.4 * veines)
+    kbg = OEIL.get("encre_fond", 0.16)                       # lueur : fond teinté sous chaque glyphe
+    blanc_i = (bl[0] * 0.97, bl[1] * 0.90, bl[2] * 0.91)     # blanc de l'iris, à peine rosé
+    sin = math.sin; hypot = math.hypot; atan2 = math.atan2
+    noir_bg = _fond(*fb)
+    NB = 9.0 if Riy > 9 else 7.0                             # grands pétales rouges
+    NF = 31.0 if Riy > 20 else 23.0 if Riy > 9 else 15.0     # fins rayons entre eux
+
+    def lisse(e0, e1, v):
+        t = (v - e0) / (e1 - e0)
+        t = 0.0 if t < 0.0 else 1.0 if t > 1.0 else t
+        return t * t * (3.0 - 2.0 * t)
+
+    def mix(a, b, t):
+        return (a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t)
+
+    x0 = max(int(cx - Wx) - 1, 0); x1 = min(int(cx + Wx) + 2, W)
+    y0 = max(int(cy - Hy * max(ouv, 1.0)) - 2, 0); y1 = min(int(cy + Hy * max(ouv, 1.0)) + 3, H)
+    Lu = [0.0] * W; Ll = [0.0] * W
+    for x in range(x0, x1):
+        nx = (x - cx) / Wx
+        base = 1.0 - nx * nx
+        if base > 0.0:
+            Lu[x] = ouv * Hy * base ** 0.72
+            Ll[x] = ouv * Hy * 0.92 * base ** 0.88
+    # reflets dans la pupille (positions en « lignes »), fixés à la pupille
+    h1 = (-0.44 * rp, -0.46 * rp, max(0.26 * rp, 0.9))
+    h2 = (0.58 * rp, 0.36 * rp, max(0.15 * rp, 0.7))
+    for y in range(y0, y1):
+        dy = y - cy
+        grow = grille[y]
+        Ry = R[y]
+        for x in range(x0, x1):
+            lu, ll = Lu[x], Ll[x]
+            if lu + ll < 0.6:
+                if lu + ll > 0.0 and abs(dy - (ll - lu) * 0.5) < 0.6:   # œil fermé : la fente
+                    grow[x] = ("W" if Ry[x] > 0.5 else "M", _tx(*[_q8(v * 0.45) for v in acc]), None)
+                continue
+            du = dy + lu                             # > 0 : sous la paupière haute
+            dl = ll - dy                             # > 0 : au-dessus de la paupière basse
+            dedans = du if du < dl else dl
+            if dedans < -0.5:
+                if dedans > -1.7 or (du < 0 and dedans > -2.6):
+                    grow[x] = (" ", None, noir_bg)   # contour noir (bord des paupières, cils)
+                continue                             # sinon : peau / paupière (déjà posée)
+            r_ = Ry[x]
+            if dedans < 0.45:                        # le bord des paupières, dans l'ombre
+                c = (acc[0] * 0.30, acc[1] * 0.12, acc[2] * 0.14)
+                grow[x] = ("W" if r_ > 0.5 else "M", _tx(_q8(c[0]), _q8(c[1]), _q8(c[2])), noir_bg)
+                continue
+            nx = (x - cx) / Wx
+            dxv = (x - icx) / A
+            dyv = y - icy
+            rr = hypot(dxv, dyv)
+            r = rr / Riy
+            ombre = 0.42 + 0.58 * lisse(0.4, 3.2, du)     # ombre de la paupière haute
+            if dl < 1.4:
+                ombre *= 0.80 + 0.20 * lisse(0.4, 1.4, dl)
+            if r >= 1.0:                             # ---- blanc de l'œil
+                anx = abs(nx)
+                s = 1.0 - 0.50 * anx ** 1.8 - 0.12 * (dy / Hy) ** 2
+                c = (bl[0] * s, bl[1] * s, bl[2] * s)
+                c = mix(c, (acc[0] * 0.80, acc[1] * 0.80, acc[2] * 0.80), min(0.45, 0.55 * anx ** 2.2))
+                if sang > 0.0 and anx > 0.18:        # capillaires rouges
+                    v1 = sin(dy / Hy * 9.0 + 2.2 * sin(nx * 7.0 + seed) + nx * 3.0)
+                    if -0.22 < v1 < 0.22 and sin(nx * 5.0 + dy * 0.4 + seed * 2.0) > -0.2:
+                        c = mix(c, acc, min(0.85, sang * (anx - 0.18) * 1.6))
+                ch = _GL_BLANC[int(r_ * 8) % 8] if s > 0.72 else ("M" if r_ > 0.5 else "W")
+                if r < 1.08:                         # fondu vers l'anneau sombre
+                    c = mix((c[0] * 0.30, c[1] * 0.30, c[2] * 0.30), c, lisse(1.0, 1.08, r))
+            elif r >= 0.88:                          # ---- anneau sombre (limbe)
+                k = 0.10 + 0.22 * lisse(0.96, 1.0, r)
+                c = (acc[0] * k * 0.8, acc[1] * k * 0.5, acc[2] * k * 0.5)
+                ch = "&" if r_ > 0.5 else "8"
+            elif rr >= rp - 0.35:                    # ---- iris : rayons rouges et blancs
+                t = (rr - rp) / max(Riy * 0.88 - rp, 0.5)
+                t = 0.0 if t < 0.0 else 1.0 if t > 1.0 else t
+                th = atan2(dyv, dxv)
+                larges = sin(NB * th + 1.3 * sin(2.0 * th + seed) + 0.9 * sin(5.0 * th - seed) + 0.6 * t)
+                fins = sin(NF * th + 2.0 * sin(3.0 * th + seed * 1.7))
+                rayon = larges + 0.45 * fins + 0.30 * (r_ - 0.5) + 0.34
+                w_rouge = lisse(-0.20, 0.20, rayon)
+                if t > 0.84:
+                    w_rouge *= max(0.0, 1.0 - (t - 0.84) / 0.06)  # bande blanche extérieure
+                c = mix(blanc_i, acc, w_rouge)
+                br = 0.86 + 0.24 * (dyv / Riy * 0.5 + 0.5)         # le bas de l'iris s'allume
+                if t > 0.94:
+                    br *= 1.0 - 0.45 * (t - 0.94) / 0.06
+                c = (c[0] * br, c[1] * br, c[2] * br)
+                ch = _GL_ROUGE[int(r_ * 8) % 8] if w_rouge > 0.5 else _GL_BLANC[int(r_ * 8) % 8]
+                if rr < rp + 0.9:                    # bord de la pupille (adouci, un peu d'ombre)
+                    a = 0.15 + 0.85 * lisse(rp - 0.35, rp + 0.9, rr)
+                    c = (c[0] * a, c[1] * a, c[2] * a)
+            else:                                    # ---- pupille : noir profond
+                c = (0.0, 0.0, 0.0)
+                ch = " "
+            if rr < rp + 0.6:                        # reflets de la cornée (tramés)
+                for hx, hy, hr in (h1, h2):
+                    d = hypot(dxv - hx, dyv - hy) / hr
+                    if d < 1.0:
+                        a = 1.0 - d
+                        if a > 0.12 + 0.55 * r_:
+                            v = 0.55 + 0.45 * a
+                            c = (bl[0] * v, bl[1] * v, bl[2] * v)
+                            ch = _GL_REFLET[int(r_ * 8) % 8]
+                            ombre = max(ombre, 0.9)
+            c = (c[0] * ombre, c[1] * ombre, c[2] * ombre)
+            if ch == " " or c[0] + c[1] + c[2] < 40:
+                grow[x] = (" ", None, noir_bg)
+                continue
+            r8, g8, b8 = _q8(c[0]), _q8(c[1]), _q8(c[2])
+            grow[x] = (ch, _tx(r8, g8, b8), _fond(_q8(r8 * kbg), _q8(g8 * kbg), _q8(b8 * kbg)))
+
+
+_CYAN_GL = (40, 225, 220)
+
+
+def _glitch_encre(grille, W, H, fort=False):
+    """Parasites de la vidéo : bandes décalées avec un DÉDOUBLEMENT RVB (franges
+    cyan d'un côté, rouges de l'autre), traits horizontaux qui balaient l'œil."""
+    cx, cy, Wx, Hy, _, _, _ = _encre_geo(W, H)
+    y0, y1 = max(int(cy - Hy) - 2, 0), min(int(cy + Hy) + 3, H)
+    if y1 - y0 < 2:
+        return
+    acc, bl, fb = _encre_couleurs()
+    cyan = _tx(*_CYAN_GL)
+    rouge = _tx(*[min(int(v * 1.1) + 20, 255) for v in acc])
+    rgb = _RGB_TXT
+
+    def lum(cell):
+        if cell[0] == " ":
+            return 0.0
+        c = rgb.get(cell[1])
+        return (0.30 * c[0] + 0.59 * c[1] + 0.11 * c[2]) / 255.0 if c else 0.0
+
+    n = random.randint(5, 9) if fort else random.randint(2, 4)
+    for _ in range(n):
+        ya = random.randint(y0, y1 - 1)
+        h = random.randint(1, 5 if fort else 3)
+        d = random.choice((1, 2, 2, 3))
+        dec = random.choice((-1, 1)) * random.randint(0, max(int(Wx * (0.22 if fort else 0.10)), 1))
+        for y in range(ya, min(ya + h, H)):
+            src = grille[y]
+            if dec:
+                src = src[-dec:] + src[:-dec]
+            L = [lum(c) for c in src]
+            new = src[:]
+            for x in range(W):
+                if L[x] < 0.30:
+                    if x >= d and L[x - d] > 0.45:
+                        new[x] = (src[x - d][0], cyan, src[x][2])
+                    elif x + d < W and L[x + d] > 0.45:
+                        new[x] = (src[x + d][0], rouge, src[x][2])
+            grille[y] = new
+    for _ in range(random.randint(1, 4 if fort else 2)):    # traits qui balaient
+        y = random.randint(y0, y1 - 1)
+        xa = random.randint(max(int(cx - Wx), 0), max(int(cx + Wx * 0.5), 1))
+        lon = random.randint(6, max(int(Wx * 0.8), 7))
+        coul = _tx(*bl) if random.random() < 0.5 else rouge
+        row = grille[y]
+        for x in range(xa, min(xa + lon, W)):
+            row[x] = ("-" if random.random() < 0.7 else "$", coul, row[x][2])
+
+
 def _poser_centre(grille, W, H, row, s, couleur):
     if not (0 <= row < H):
         return
@@ -1565,6 +1918,8 @@ def _oeil_frisson(W, H, slogan, kb):
         grille = _nouvelle_grille(W, H)
         _dessiner_oeil(grille, W, H, ouv, jit, 0.0, dil, 1500 + f, veines=veg, ri_scale=ri)
         _ambiance(grille, W, H)
+        if OEIL.get("rendu") == "encre" and OEIL.get("glitch") and 0.18 < t < 0.52 and f % 4 < 2:
+            _glitch_encre(grille, W, H, fort=f % 8 == 0)   # la menace : l'image se déchire
         _poser_slogan(grille, W, H, slogan)
         _poser_invite(grille, W, H, allume=True)
         _ecrire(_emettre(grille))
@@ -1609,6 +1964,8 @@ _GLITCH_CH = "░▒▓█$#/\\|<>01"
 def _glitch_oeil(grille, W, H):
     """Parasites façon fsociety : quelques bandes de l'œil décalées + caractères
     rouges et blancs. (Ne touche qu'à quelques lignes → le rendu reste léger.)"""
+    if OEIL.get("rendu") == "encre":
+        return _glitch_encre(grille, W, H, fort=random.random() < 0.3)
     cx, cy, Wx, Hy, _, _, _ = _oeil_geo(W, H)
     y0, y1 = max(int(cy - Hy), 0), min(int(cy + Hy) + 1, H)
     if y1 - y0 < 2:
@@ -1728,7 +2085,11 @@ def _ambiance(grille, W, H):
     p.pas()
     _, _, _, _, _, r_slogan, r_invite = _oeil_geo(W, H)
     vide = (" ", None, None)
-    p.poser(grille, libre=lambda y, x: grille[y][x] == vide and y not in (r_slogan, r_invite))
+    if OEIL.get("rendu") == "encre":                 # la pluie passe sur la peau (cases sans fond)
+        libre = lambda y, x: grille[y][x][2] is None and y not in (r_slogan, r_invite)
+    else:
+        libre = lambda y, x: grille[y][x] == vide and y not in (r_slogan, r_invite)
+    p.poser(grille, libre=libre)
 
 
 def _intro_pluie(W, H, kb, signature=None):
@@ -1874,6 +2235,8 @@ def _oeil_attente(W, H, slogan, kb):
     regard = [0.0, 0.0]                              # micro-saccades : le regard bouge un peu
     depart, cible, t_sac = [0.0, 0.0], [0.0, 0.0], -10
     prochain_sac = random.randint(25, 55)
+    encre = OEIL.get("rendu") == "encre"
+    souris_av, t_souris = None, -10 ** 6             # l'œil encre SUIT la souris (Windows)
     while True:
         Wn, Hn = _taille_oeil()                      # la fenêtre a-t-elle changé de taille ?
         if (Wn, Hn) != (W, H):                       # oui → on se ré-adapte (pas de bouillie)
@@ -1903,7 +2266,21 @@ def _oeil_attente(W, H, slogan, kb):
             besoin = True                             # (la 4e image efface les parasites)
             if gl == 3:
                 prochain_gl = f + random.randint(50, 120)
-        if f >= prochain_sac:                         # une micro-saccade : le regard saute un peu
+        m = _souris() if encre else None
+        if m is not None:
+            if souris_av is not None and (abs(m[0] - souris_av[0]) > 0.004 or abs(m[1] - souris_av[1]) > 0.004):
+                t_souris = f                          # la souris a bougé
+            souris_av = m
+        if f - t_souris < 120:                        # suivi de la souris (6 s après le dernier mouvement)
+            cs = (max(-1.0, min(1.0, m[0] * 1.4)) * Wx_ * 0.22,
+                  max(-1.0, min(1.0, m[1] * 1.4)) * Hy_ * 0.30)
+            nouveau = [regard[0] + (cs[0] - regard[0]) * 0.45, regard[1] + (cs[1] - regard[1]) * 0.45]
+            if abs(nouveau[0] - regard[0]) > 0.05 or abs(nouveau[1] - regard[1]) > 0.05:
+                besoin = True
+            regard = nouveau
+            depart, cible, t_sac = regard[:], regard[:], -10
+            prochain_sac = f + random.randint(30, 60)
+        elif f >= prochain_sac:                       # une micro-saccade : le regard saute un peu
             depart = regard[:]
             if random.random() < 0.35:
                 cible = [0.0, 0.0]                    # … et revient souvent te fixer
@@ -1917,7 +2294,8 @@ def _oeil_attente(W, H, slogan, kb):
             regard = [depart[0] + (cible[0] - depart[0]) * u, depart[1] + (cible[1] - depart[1]) * u]
             besoin = True
         dil = 1.0 + 0.04 * round(math.sin(f * 0.055) * 2) / 2   # la pupille « respire »
-        cle = (ouv, round(regard[0], 1), round(regard[1], 1), dil)
+        pas = 0.5 if encre else 0.1                   # l'œil encre est dessiné case par case
+        cle = (ouv, round(regard[0] / pas) * pas, round(regard[1] / pas) * pas, dil)
         if cle not in cache:
             besoin = True
         if besoin:                                    # on NE dessine QUE si quelque chose bouge

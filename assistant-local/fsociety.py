@@ -48,6 +48,7 @@ THEMES = {
                # la pluie rouge et blanche de fsociety.ps1 (tête blanche → traînée sombre)
                "pluie": ((255, 255, 255), (255, 120, 130), (235, 20, 45), (150, 10, 28), (70, 5, 14)),
                # l'œil fsociety : blanc injecté de sang, iris rouge strié de blanc
+               "encre": (250, 60, 76),     # rouge des rayons de l'œil « encre »
                "oeil": {"sclere": (236, 234, 234), "paup_haut": (16, 6, 8), "paup_bas": (26, 10, 12),
                         "ourlet": ((128, 34, 44), (116, 30, 40)), "sang": 1.0, "veine": (200, 14, 30),
                         "fibres": 0.75, "slogan": (245, 245, 245), "entree": (245, 245, 245),
@@ -55,19 +56,23 @@ THEMES = {
     "glace":  {"nom": "Bleu glace", "desc": "bleu nuit et cyan glacé",
                "titre": (120, 220, 255), "texte": (205, 215, 230), "discret": (110, 125, 150),
                "cadre": (70, 110, 160), "num": (130, 200, 255), "accent": (80, 180, 250),
-               "ombre": (40, 55, 85), "fond": (6, 8, 12), "iris": ((208, 218, 232), (38, 46, 60))},
+               "ombre": (40, 55, 85), "fond": (6, 8, 12), "iris": ((208, 218, 232), (38, 46, 60)),
+               "encre": (70, 175, 250)},
     "matrix": {"nom": "Vert matrix", "desc": "vert phosphore sur noir",
                "titre": (120, 255, 160), "texte": (200, 245, 210), "discret": (70, 140, 90),
                "cadre": (20, 150, 60), "num": (60, 255, 120), "accent": (40, 220, 90),
-               "ombre": (8, 60, 25), "fond": (0, 6, 2), "iris": ((170, 255, 190), (10, 60, 30))},
+               "ombre": (8, 60, 25), "fond": (0, 6, 2), "iris": ((170, 255, 190), (10, 60, 30)),
+               "encre": (40, 220, 90)},
     "blanc":  {"nom": "Blanc", "desc": "blanc et gris · white hat",
                "titre": (255, 255, 255), "texte": (225, 228, 235), "discret": (125, 130, 142),
                "cadre": (150, 155, 168), "num": (255, 255, 255), "accent": (235, 238, 245),
-               "ombre": (70, 74, 84), "fond": (8, 8, 10), "iris": ((208, 218, 232), (38, 46, 60))},
+               "ombre": (70, 74, 84), "fond": (8, 8, 10), "iris": ((208, 218, 232), (38, 46, 60)),
+               "encre": (118, 122, 134)},
     "violet": {"nom": "Violet néon", "desc": "violet électrique",
                "titre": (215, 160, 255), "texte": (230, 220, 245), "discret": (125, 110, 150),
                "cadre": (120, 50, 200), "num": (190, 120, 255), "accent": (175, 90, 255),
-               "ombre": (55, 20, 95), "fond": (8, 5, 14), "iris": ((220, 180, 255), (50, 20, 80))},
+               "ombre": (55, 20, 95), "fond": (8, 5, 14), "iris": ((220, 180, 255), (50, 20, 80)),
+               "encre": (175, 90, 255)},
 }
 ORDRE_THEMES = ["rouge", "glace", "matrix", "blanc", "violet"]
 THEME_DEFAUT = "rouge"
@@ -118,6 +123,35 @@ def _sauver_style_logo(nom):
         pass
 
 
+# Style de l'œil d'accueil : « encre » (en caractères, comme la vidéo : $ & W @,
+# rouge / blanc / noir, il suit la souris) ou « realiste » (demi-blocs lissés).
+STYLES_OEIL = [("encre", "encre", "en caractères, suit ta souris"),
+               ("realiste", "réaliste", "rendu lisse en demi-blocs")]
+STYLE_OEIL = "encre"
+
+
+def _fichier_oeil():
+    return os.path.join(os.path.dirname(_fichier_theme()), "oeil.txt")
+
+
+def _lire_style_oeil():
+    try:
+        with open(_fichier_oeil(), encoding="utf-8") as f:
+            nom = f.read().strip().lower()
+    except OSError:
+        return "encre"
+    return nom if nom in [s[0] for s in STYLES_OEIL] else "encre"
+
+
+def _sauver_style_oeil(nom):
+    try:
+        os.makedirs(os.path.dirname(_fichier_oeil()), exist_ok=True)
+        with open(_fichier_oeil(), "w", encoding="utf-8") as f:
+            f.write(nom)
+    except OSError:
+        pass
+
+
 def _sauver_theme(nom):
     try:
         os.makedirs(os.path.dirname(_fichier_theme()), exist_ok=True)
@@ -150,7 +184,8 @@ def appliquer_theme(nom):
     pluie = th.get("pluie") or ((255, 255, 255), tuple(int(v + (255 - v) * 0.45) for v in acc), acc,
                                 noircir(acc, 0.6), noircir(acc, 0.28))
     oeil = dict(_OEIL_DEFAUT, fond=th["fond"], echap=acc, fibres=0.35, glitch=True,
-                glitch_coul=(acc, (245, 245, 245)), pluie=pluie, signature=acc)
+                glitch_coul=(acc, (245, 245, 245)), pluie=pluie, signature=acc,
+                rendu=STYLE_OEIL, encre=th.get("encre", acc))
     oeil.update(th.get("oeil", {}))
     ui.OEIL.clear()
     ui.OEIL.update(oeil)
@@ -202,7 +237,9 @@ def _entete(sous_titre, grand=False):
         lignes = _logo(H - 20, 72)
     elif _largeur() >= 50 and H >= 26:             # autres écrans : 6 lignes (comme avant)
         lignes = _logo(6, 44)
-    _ecrire()
+    serre = H < 22                                 # toute petite fenêtre : pas de lignes vides
+    if not serre:
+        _ecrire()
     if lignes:
         for l in lignes:
             _ecrire(l)
@@ -215,7 +252,8 @@ def _entete(sous_titre, grand=False):
         _ecrire(_centrer(C_CADRE + trait, len(trait)))
         _ecrire(_centrer(C_TITRE + ui.GRAS + sous_titre, len(sous_titre)))
         _ecrire(_centrer(C_CADRE + trait, len(trait)))
-        _ecrire()
+        if not serre:
+            _ecrire()
 
 
 def _demander(invite):
@@ -986,7 +1024,7 @@ def ouvrir_site():
 def choisir_theme():
     """Les 5 thèmes, chacun écrit dans sa propre couleur. Le choix recolore tout de
     suite le menu, et le multitool Network & OSINT le prendra à son prochain lancement."""
-    global STYLE_LOGO
+    global STYLE_LOGO, STYLE_OEIL
     while True:
         _entete("THÈME")
         items = []
@@ -998,9 +1036,14 @@ def choisir_theme():
         for j, (cle, nom_s, desc_s) in enumerate(STYLES_LOGO, 1):
             marque = "● " if cle == STYLE_LOGO else "  "
             items.append((str(base + j), marque + "Logo : " + nom_s, desc_s, C_TEXTE))
+        base_o = base + len(STYLES_LOGO)
+        for j, (cle, nom_s, desc_s) in enumerate(STYLES_OEIL, 1):
+            marque = "● " if cle == STYLE_OEIL else "  "
+            items.append((str(base_o + j), marque + "Œil : " + nom_s, desc_s, C_TEXTE))
         items.append(("0", "Retour", ""))
         _menu_items(items)
-        _ecrire(_centrer(C_DISCRET + "Le même thème s'applique à Network & OSINT (menu 9).", 52))
+        if ui._dim()[1] >= 24:
+            _ecrire(_centrer(C_DISCRET + "Le même thème s'applique à Network & OSINT (menu 9).", 52))
         c = _demander("Ton choix")
         if c in ("0", "", "q"):
             return
@@ -1011,6 +1054,10 @@ def choisir_theme():
         elif c.isdigit() and base < int(c) <= base + len(STYLES_LOGO):
             STYLE_LOGO = STYLES_LOGO[int(c) - base - 1][0]
             _sauver_style_logo(STYLE_LOGO)
+        elif c.isdigit() and base_o < int(c) <= base_o + len(STYLES_OEIL):
+            STYLE_OEIL = STYLES_OEIL[int(c) - base_o - 1][0]
+            _sauver_style_oeil(STYLE_OEIL)
+            ui.OEIL["rendu"] = STYLE_OEIL              # (visible au prochain lancement)
 
 
 # Le menu : (numéro, titre, description, description courte pour 2 colonnes)
@@ -1024,7 +1071,7 @@ _ENTREES = [
     ("7", "Coffre", "chiffrer tes fichiers", "chiffrer tes fichiers"),
     ("8", "Outils recommandés", "meilleurs logiciels gratuits", "logiciels gratuits"),
     ("9", "Network & OSINT", "34 outils · made by CLM", "34 outils · by CLM"),
-    ("10", "Thème", "5 thèmes de couleurs", "5 thèmes de couleurs"),
+    ("10", "Thème", "couleurs, logo et œil", "couleurs, logo, œil"),
     ("11", "Optimiseur (mode jeu)", "fermer les applis, services", "applis + services"),
     ("12", "Site fsociety", "la vitrine 3D dans ton navigateur", "vitrine 3D"),
     ("0", "Quitter", "", ""),
@@ -1386,7 +1433,8 @@ def _bienvenue():
 
 
 def main():
-    global STYLE_LOGO
+    global STYLE_LOGO, STYLE_OEIL
+    STYLE_OEIL = _lire_style_oeil()
     appliquer_theme(_lire_theme())                # avant tout affichage
     STYLE_LOGO = _lire_style_logo()
     ui.PLEIN_ECRAN = True                         # console classique : plein écran dès le début
