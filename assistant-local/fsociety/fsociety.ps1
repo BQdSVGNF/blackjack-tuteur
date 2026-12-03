@@ -547,7 +547,7 @@ $Panels = @(
         (T '18' 'Password Leak Check'  'Un mot de passe a-t-il fuité ? (il ne quitte jamais ton PC)'  { Invoke-PasswordLeak })
         (T '19' 'Email Validator'      'Email valide ? domaine, serveurs mail, jetable, Gravatar'     { Invoke-EmailCheck })
         (T '20' 'Phone Number Lookup'  'Pays, indicatif, type de ligne et format d''un numéro'         { Invoke-PhoneLookup })
-        (T '21' 'Username Finder'      'Cherche un pseudo sur une vingtaine de sites publics'         { Invoke-UsernameSearch })
+        (T '21' 'Username Finder'      'Sherlock : cherche un pseudo sur 60+ sites publics (charte avant)' { Invoke-UsernameSearch })
         (T '22' 'Domain Whois'         "Âge d'un domaine, registrar, dates, serveurs DNS"            { Invoke-DomainWhois })
         (T '23' 'Subdomain Finder'     "Sous-domaines connus d'un site (certificats publics)"        { Invoke-SubdomainFind })
         (T '24' 'Wayback Machine'      "Archives d'un site : première et dernière capture"           { Invoke-Wayback })
@@ -1513,10 +1513,52 @@ $UsernameSites = @(
     @('Codeberg', 'https://codeberg.org/{0}', 's'), @('Bitbucket', 'https://bitbucket.org/{0}/', 's'),
     @('Gravatar', 'https://en.gravatar.com/{0}.json', 's'), @('Minecraft', 'https://api.mojang.com/users/profiles/minecraft/{0}', 's'),
     @('Pastebin', 'https://pastebin.com/u/{0}', 's'), @('Patreon', 'https://www.patreon.com/{0}', 's'),
-    @('Keybase', 'https://keybase.io/{0}', 's'), @('Twitch (API)', 'https://passport.twitch.tv/usernames/{0}', 'r')
+    @('Keybase', 'https://keybase.io/{0}', 's'), @('Twitch (API)', 'https://passport.twitch.tv/usernames/{0}', 'r'),
+    @('Behance', 'https://www.behance.net/{0}', 's'), @('Dribbble', 'https://dribbble.com/{0}', 's'),
+    @('about.me', 'https://about.me/{0}', 's'), @('Last.fm', 'https://www.last.fm/user/{0}', 's'),
+    @('Letterboxd', 'https://letterboxd.com/{0}/', 's'), @('Trakt', 'https://trakt.tv/users/{0}', 's'),
+    @('Kaggle', 'https://www.kaggle.com/{0}', 's'), @('HackerOne', 'https://hackerone.com/{0}', 's'),
+    @('Buy Me a Coffee', 'https://www.buymeacoffee.com/{0}', 's'), @('Ko-fi', 'https://ko-fi.com/{0}', 's'),
+    @('Gumroad', 'https://{0}.gumroad.com', 's'), @('itch.io', 'https://{0}.itch.io', 's'),
+    @('Tumblr', 'https://{0}.tumblr.com', 's'), @('Wattpad', 'https://www.wattpad.com/user/{0}', 's'),
+    @('VSCO', 'https://vsco.co/{0}/gallery', 's'), @('Scratch', 'https://api.scratch.mit.edu/users/{0}', 's'),
+    @('CodePen', 'https://codepen.io/{0}', 's'), @('Xbox Gamertag', 'https://xboxgamertag.com/search/{0}', 's'),
+    @('Flickr', 'https://www.flickr.com/people/{0}', 's'), @('500px', 'https://500px.com/p/{0}', 's'),
+    @('Giphy', 'https://giphy.com/{0}', 's'), @('Tenor', 'https://tenor.com/users/{0}', 's'),
+    @('Newgrounds', 'https://{0}.newgrounds.com', 's'), @('SlideShare', 'https://www.slideshare.net/{0}', 's'),
+    @('Speaker Deck', 'https://speakerdeck.com/{0}', 's'), @('Bandcamp', 'https://{0}.bandcamp.com', 's'),
+    @('Mixcloud', 'https://www.mixcloud.com/{0}/', 's'), @('Audiomack', 'https://audiomack.com/{0}', 's'),
+    @('Untappd', 'https://untappd.com/user/{0}', 's'), @('Codewars', 'https://www.codewars.com/users/{0}', 's'),
+    @('Exercism', 'https://exercism.org/profiles/{0}', 's'), @('TryHackMe', 'https://tryhackme.com/p/{0}', 's'),
+    @('SourceForge', 'https://sourceforge.net/u/{0}/profile', 's'), @('Launchpad', 'https://launchpad.net/~{0}', 's'),
+    @('Freelancer', 'https://www.freelancer.com/u/{0}', 's'), @('Product Hunt', 'https://www.producthunt.com/@{0}', 's'),
+    @('Polywork', 'https://www.polywork.com/{0}', 's'), @('Bento', 'https://bento.me/{0}', 's'),
+    @('Mastodon (.social)', 'https://mastodon.social/@{0}', 's'), @('Telegram', 'https://t.me/{0}', 'b:tgme_page_title')
 )
 
+$script:OsintAccepte = $false
+function Confirm-OsintEthique {
+    if ($script:OsintAccepte) { return $true }
+    Out-Line ''
+    Write-Title 'Charte de confidentialite (a lire avant)'
+    Write-Note 'Cet outil ne lit que des pages PUBLIQUES. Il ne force aucun compte, ne lit aucun'
+    Write-Note 'message prive, et ne devine ni email, ni numero, ni adresse, ni famille.'
+    Out-Line ''
+    Write-Note 'Tu t''engages a l''utiliser SEULEMENT :'
+    Write-Note '  - sur tes propres pseudos (verifier ta presence en ligne), ou'
+    Write-Note '  - sur une personne qui t''a donne son accord.'
+    Out-Line ''
+    Write-Note 'Compiler des infos sur quelqu''un SANS son accord peut etre illegal (RGPD, et'
+    Write-Note 'harcelement). Un meme pseudo peut appartenir a des personnes differentes.'
+    Out-Line ''
+    $r = Read-Input 'Tape OUI pour accepter (ou Echap pour annuler) :'
+    if ($r -match '^\s*(oui|o|yes|y)\s*$') { $script:OsintAccepte = $true; return $true }
+    Write-Bad 'Annule' 'charte non acceptee'
+    return $false
+}
+
 function Invoke-UsernameSearch {
+    if (-not (Confirm-OsintEthique)) { return }
     $u = Read-Input 'Pseudo :'; if (-not $u) { return }
     $u = $u.Trim().TrimStart('@')
     if ($u -notmatch '^[A-Za-z0-9._\-]{2,40}$') { Write-Bad 'Pseudo' 'caractères non valides'; return }
@@ -1545,7 +1587,7 @@ function Invoke-UsernameSearch {
     Out-Line ''
     Write-KV 'Profils trouvés' "$found / $($UsernameSites.Count)"
     Write-Note 'à vérifier à la main (ces sites bloquent les robots) :'
-    foreach ($l in "https://www.instagram.com/$enc/", "https://www.tiktok.com/@$enc", "https://x.com/$enc", "https://www.youtube.com/@$enc", "https://t.me/$enc", "https://www.facebook.com/$enc") {
+    foreach ($l in "https://www.instagram.com/$enc/", "https://www.tiktok.com/@$enc", "https://www.snapchat.com/add/$enc", "https://x.com/$enc", "https://www.youtube.com/@$enc", "https://www.facebook.com/$enc") {
         Out-Line ('   ' + $Theme.Red + '  → ' + $Theme.Gray + $l)
     }
     Write-Note 'un même pseudo peut appartenir à des personnes différentes selon les sites.'

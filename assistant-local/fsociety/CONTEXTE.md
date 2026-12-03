@@ -120,6 +120,16 @@ Une fois un masque modifié, il faut le recopier dans `$MaskSrc` ou `$MadeByArt`
 - v3 : « made by » et logo réduits, F11 et redimensionnement sans bug, 33 outils Network/OSINT complets, chiffrement AES-256, chiffrements classiques.
 - Correctif v3 : 8 apostrophes typographiques remplacées. **Le prochain lancement sur le PC de l'utilisateur doit confirmer que le script démarre.**
 
+## 10. Outil 21 muscle : « Sherlock » (recherche de pseudo)
+
+- `$UsernameSites` passe de 24 a 64 sites publics (meme format : nom, URL `{0}`, methode s/j/n/b:texte/r).
+  Reste base sur le PSEUDO (jamais nom/email -> identite). Sites bot-bloques (Instagram, TikTok, Snapchat, X,
+  YouTube, Facebook) restent en liens « a verifier a la main ».
+- `Confirm-OsintEthique` (flag `$script:OsintAccepte`, une fois par session) : charte affichee avant
+  `Invoke-UsernameSearch`, a accepter par « OUI ». Rappelle : pages publiques seulement, tes pseudos ou avec
+  accord, RGPD/harcelement. Echap ou autre reponse = annule.
+- Non executable sous Linux : pscheck.py seulement.
+
 ## 9. Outil 34 : Recon complète (OSINT)
 
 - `Invoke-ReconComplete` (dans fsociety.ps1, panneau OSINT, menu 9 > outil 34) : sur UN domaine/site, enchaîne
