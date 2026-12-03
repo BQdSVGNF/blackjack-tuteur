@@ -1,0 +1,707 @@
+<title>fsociety</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;700&display=swap">
+<style>
+  /* Monde unique sombre (terminal / Mr. Robot) : noir bleuté, rouge sang, blanc.
+     Une scène WebGL fixe en fond (œil 3D + pluie de caractères en profondeur) ;
+     le contenu passe par-dessus sur des panneaux vitrés. Grilles qui s'empilent au mobile. */
+  :root {
+    --bg: #07080c;
+    --panel: rgba(13, 14, 21, .78);
+    --panel-solid: #0e0f16;
+    --fg: #ececee;
+    --muted: #8d91a0;
+    --red: #eb142d;
+    --red-bright: #ff5461;
+    --red-deep: #4a0410;
+    --line: rgba(235, 20, 45, .24);
+    --line-soft: rgba(236, 236, 242, .08);
+    --white: #f6f6f8;
+    --font-display: "Space Grotesk", "Segoe UI", system-ui, sans-serif;
+    --font-body: "Inter", system-ui, sans-serif;
+    --font-mono: "JetBrains Mono", ui-monospace, "Cascadia Code", monospace;
+    color-scheme: dark;
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--fg);
+    font-family: var(--font-body);
+    line-height: 1.6;
+    -webkit-font-smoothing: antialiased;
+    overflow-x: hidden;
+  }
+  #scene { position: fixed; inset: 0; width: 100%; height: 100%; z-index: 0; display: block; }
+  .page { position: relative; z-index: 1; }
+  .wrap {
+    width: 100%;
+    max-width: 1120px;
+    margin-inline: auto;
+    padding-left: max(20px, env(safe-area-inset-left, 0px));
+    padding-right: max(20px, env(safe-area-inset-right, 0px));
+  }
+  a { color: var(--red-bright); }
+  h1, h2, h3 { font-family: var(--font-display); text-wrap: balance; line-height: 1.08; margin: 0; }
+  .eyebrow { font-family: var(--font-mono); font-size: .72rem; letter-spacing: .28em; text-transform: uppercase; color: var(--red); margin: 0 0 .9rem; }
+  :focus-visible { outline: 2px solid var(--red-bright); outline-offset: 3px; }
+
+  /* ---------------- HÉRO ---------------- */
+  .hero {
+    min-height: min(100svh, 980px);
+    display: flex;
+    align-items: center;
+    padding-block: 6rem 4rem;
+  }
+  .hero-inner { max-width: 640px; }
+  .brandline { display: flex; align-items: center; gap: .7rem; font-family: var(--font-mono); font-size: .8rem; color: var(--muted); margin-bottom: 1.5rem; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--red); box-shadow: 0 0 12px var(--red); animation: pulse 2.4s ease-in-out infinite; flex: none; }
+  @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:.3} }
+
+  .logo3d { perspective: 900px; display: inline-block; }
+  .wordmark {
+    position: relative;
+    display: inline-block;
+    font-family: var(--font-display);
+    font-weight: 700;
+    font-size: clamp(3.6rem, 14vw, 9rem);
+    letter-spacing: -.045em;
+    line-height: .9;
+    margin: 0;
+    color: var(--white);
+    transform-style: preserve-3d;
+    will-change: transform;
+    /* l'épaisseur du logo : des couches qui s'enfoncent en rouge sombre */
+    text-shadow:
+      1px 1px 0 #3c0711, 2px 2px 0 #36060f, 3px 3px 0 #30050d, 4px 4px 0 #2a050b,
+      5px 5px 0 #240409, 6px 6px 0 #1e0307, 7px 7px 0 #180205, 8px 8px 0 #120204,
+      12px 16px 30px rgba(0,0,0,.85), 0 0 60px rgba(235,20,45,.28);
+  }
+  .wordmark .f { color: var(--red); }
+  /* glitch : deux copies décalées, découpées en bandes, de temps en temps */
+  .wordmark::before, .wordmark::after {
+    content: attr(data-text);
+    position: absolute; inset: 0;
+    pointer-events: none;
+    text-shadow: none;
+    opacity: 0;
+  }
+  .wordmark::before { color: var(--red); animation: glitch-a 7s infinite steps(1); }
+  .wordmark::after { color: #9ff3ff; mix-blend-mode: screen; animation: glitch-b 7s infinite steps(1); }
+  @keyframes glitch-a {
+    0%, 91%, 100% { opacity: 0; transform: none; clip-path: inset(0 0 0 0); }
+    92% { opacity: .85; transform: translate(-6px, 2px); clip-path: inset(12% 0 58% 0); }
+    94% { opacity: .85; transform: translate(5px, -2px); clip-path: inset(62% 0 8% 0); }
+    96% { opacity: .85; transform: translate(-3px, 0); clip-path: inset(36% 0 40% 0); }
+  }
+  @keyframes glitch-b {
+    0%, 91%, 100% { opacity: 0; transform: none; clip-path: inset(0 0 0 0); }
+    93% { opacity: .55; transform: translate(6px, -1px); clip-path: inset(48% 0 30% 0); }
+    95% { opacity: .55; transform: translate(-5px, 2px); clip-path: inset(6% 0 74% 0); }
+  }
+  .drips { display: block; width: min(560px, 92%); height: 34px; margin-top: -4px; overflow: visible; }
+  .drips path { transform-box: fill-box; transform-origin: 50% 0; animation: drip 5.5s ease-in-out infinite; }
+  .drips path:nth-child(2) { animation-delay: -1.2s; } .drips path:nth-child(3) { animation-delay: -2.6s; }
+  .drips path:nth-child(4) { animation-delay: -.7s; }  .drips path:nth-child(5) { animation-delay: -3.4s; }
+  .drips path:nth-child(6) { animation-delay: -4.1s; }
+  @keyframes drip { 0%,100% { transform: scaleY(.55); } 55% { transform: scaleY(1.12); } }
+
+  .tagline { font-family: var(--font-mono); letter-spacing: .12em; color: var(--muted); margin: 1.2rem 0 0; font-size: clamp(.82rem, 2.4vw, 1rem); }
+  .tagline b { color: var(--red); }
+  .hero p.pitch { color: #c4c7d1; font-size: 1.06rem; max-width: 46ch; margin: 1.3rem 0 0; }
+  .cta-row { display: flex; flex-wrap: wrap; gap: .8rem; margin-top: 2.1rem; }
+  .btn {
+    display: inline-flex; align-items: center; gap: .55rem;
+    font-family: var(--font-mono); font-size: .92rem; font-weight: 700;
+    text-decoration: none; padding: .82rem 1.4rem; border-radius: 3px;
+    border: 1px solid transparent; transition: transform .12s ease, background .15s ease, border-color .15s ease, box-shadow .15s ease;
+  }
+  .btn:active { transform: translateY(1px); }
+  .btn-primary { background: var(--red); color: #fff; box-shadow: 0 0 28px rgba(235,20,45,.4); }
+  .btn-primary:hover { background: var(--red-bright); box-shadow: 0 0 40px rgba(235,20,45,.6); }
+  .btn-ghost { background: rgba(7,8,12,.5); color: var(--fg); border-color: var(--line); backdrop-filter: blur(6px); }
+  .btn-ghost:hover { border-color: var(--red); color: var(--white); }
+  .hint { margin-top: 2.6rem; font-family: var(--font-mono); font-size: .74rem; color: var(--muted); letter-spacing: .14em; }
+
+  /* œil de secours (si la 3D ne peut pas démarrer) */
+  .eye-fallback { position: absolute; right: 8%; top: 50%; transform: translateY(-50%); z-index: 0; }
+  .eye-css { --s: clamp(150px, 26vw, 300px); width: var(--s); height: var(--s); border-radius: 50%;
+    background: radial-gradient(circle at 50% 50%, #09060a 0 13%, #c0101f 14%, #8a0a16 27%, #ff3b48 34%, #5c0510 42%, #f3f2f4 44%, #d9d4d6 70%, #9a8f94 100%);
+    box-shadow: 0 0 80px rgba(235,20,45,.3), inset -18px -24px 50px rgba(0,0,0,.45); }
+
+  /* ---------------- SECTIONS ---------------- */
+  section { padding-block: clamp(3.2rem, 7vw, 5.5rem); }
+  .panel {
+    background: var(--panel);
+    border: 1px solid var(--line-soft);
+    border-radius: 10px;
+    padding: clamp(1.4rem, 3.5vw, 2.6rem);
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+  }
+  .section-head { max-width: 62ch; margin-bottom: 2.2rem; }
+  .section-head h2 { font-size: clamp(1.7rem, 4.4vw, 2.5rem); }
+  .section-head p { color: var(--muted); margin: .9rem 0 0; }
+
+  /* cartes inclinables en 3D */
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 1rem; perspective: 1000px; }
+  .tilt {
+    position: relative;
+    background: var(--panel-solid);
+    border: 1px solid var(--line-soft);
+    border-radius: 8px;
+    padding: 1.3rem 1.25rem;
+    min-width: 0;
+    transform-style: preserve-3d;
+    transition: transform .25s ease, border-color .2s ease, box-shadow .25s ease;
+    --mx: 50%; --my: 50%;
+  }
+  .tilt::after { /* reflet qui suit la souris */
+    content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none;
+    background: radial-gradient(260px circle at var(--mx) var(--my), rgba(235,20,45,.16), transparent 60%);
+    opacity: 0; transition: opacity .2s ease;
+  }
+  .tilt:hover { border-color: var(--line); box-shadow: 0 22px 50px rgba(0,0,0,.55); }
+  .tilt:hover::after { opacity: 1; }
+  .tilt .n { font-family: var(--font-mono); font-size: .76rem; color: var(--red); font-weight: 700; transform: translateZ(30px); }
+  .tilt h3 { font-size: 1.08rem; margin: .5rem 0 .4rem; color: var(--white); transform: translateZ(24px); }
+  .tilt p { margin: 0; color: var(--muted); font-size: .92rem; transform: translateZ(12px); }
+  .tilt code { font-family: var(--font-mono); color: var(--red-bright); font-size: .84rem; }
+
+  /* OSINT : texte + cube 3D */
+  .two-col { display: grid; grid-template-columns: 1.15fr .85fr; gap: 2.6rem; align-items: center; }
+  .two-col > *, .grid > *, .steps > *, .osint-cats > *, .term-stage { min-width: 0; }
+  .osint-cats { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; margin-top: 1.6rem; }
+  .osint-cats .block { background: var(--panel-solid); border: 1px solid var(--line-soft); border-radius: 8px; padding: 1.1rem 1.2rem; min-width: 0; }
+  .osint-cats h4 { margin: 0 0 .6rem; font-family: var(--font-mono); font-size: .82rem; color: var(--red); letter-spacing: .08em; }
+  .osint-cats ul { margin: 0; padding-left: 1.1rem; color: var(--muted); font-size: .9rem; }
+  .osint-cats li { margin: .22rem 0; }
+  .note { display: flex; gap: .8rem; align-items: flex-start; background: rgba(235,20,45,.07); border: 1px solid var(--line); border-radius: 8px; padding: 1rem 1.15rem; margin-top: 1.4rem; font-size: .9rem; color: var(--muted); }
+  .note b { color: var(--fg); }
+  .note .ic { color: var(--red); font-family: var(--font-mono); font-weight: 700; }
+
+  .cube-stage { display: grid; place-items: center; perspective: 900px; min-height: 300px; }
+  .cube { --c: clamp(150px, 22vw, 200px); width: var(--c); height: var(--c); position: relative; transform-style: preserve-3d; animation: spin 18s linear infinite; }
+  .cube:hover { animation-play-state: paused; }
+  .face {
+    position: absolute; inset: 0;
+    display: grid; place-items: center; text-align: center;
+    font-family: var(--font-mono); font-weight: 700; color: var(--white);
+    background: linear-gradient(145deg, rgba(235,20,45,.28), rgba(20,4,10,.92));
+    border: 1px solid rgba(235,20,45,.55);
+    box-shadow: inset 0 0 40px rgba(235,20,45,.25);
+    backface-visibility: visible;
+  }
+  .face span { font-size: clamp(.95rem, 2.2vw, 1.2rem); line-height: 1.25; }
+  .face small { display: block; font-weight: 400; color: #ffb9be; font-size: .68rem; letter-spacing: .14em; text-transform: uppercase; margin-top: .3rem; }
+  .face.f1 { transform: translateZ(calc(var(--c) / 2)); }
+  .face.f2 { transform: rotateY(90deg) translateZ(calc(var(--c) / 2)); }
+  .face.f3 { transform: rotateY(180deg) translateZ(calc(var(--c) / 2)); }
+  .face.f4 { transform: rotateY(-90deg) translateZ(calc(var(--c) / 2)); }
+  .face.f5 { transform: rotateX(90deg) translateZ(calc(var(--c) / 2)); }
+  .face.f6 { transform: rotateX(-90deg) translateZ(calc(var(--c) / 2)); }
+  @keyframes spin { from { transform: rotateX(-18deg) rotateY(0deg); } to { transform: rotateX(-18deg) rotateY(360deg); } }
+
+  /* terminal incliné en 3D */
+  .term-stage { perspective: 1300px; }
+  .term {
+    background: #050609; border: 1px solid var(--line); border-radius: 10px; overflow: hidden;
+    box-shadow: 0 40px 90px rgba(0,0,0,.7), 0 0 50px rgba(235,20,45,.12);
+    transform: rotateY(14deg) rotateX(5deg); transform-origin: 70% 50%;
+    transition: transform .6s cubic-bezier(.2,.7,.2,1);
+  }
+  .term:hover { transform: rotateY(0) rotateX(0); }
+  .term-bar { display: flex; align-items: center; gap: .5rem; padding: .6rem .9rem; border-bottom: 1px solid var(--line-soft); background: #0b0c12; }
+  .term-bar i { width: 11px; height: 11px; border-radius: 50%; display: inline-block; }
+  .term-bar .t { font-family: var(--font-mono); font-size: .74rem; color: var(--muted); margin-left: .4rem; }
+  .term pre { margin: 0; padding: 1.1rem 1.2rem; overflow-x: auto; font-family: var(--font-mono); font-size: .82rem; line-height: 1.75; color: #cfd2db; }
+  .term .r { color: var(--red); } .term .w { color: var(--white); } .term .g { color: #5fd38a; } .term .d { color: #5a5e6b; }
+  .cursor { animation: blink 1s steps(1) infinite; }
+  @keyframes blink { 50% { opacity: 0; } }
+  .lead { color: var(--muted); font-size: 1.02rem; max-width: 56ch; }
+
+  .steps { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1rem; perspective: 1000px; }
+  .steps code { font-family: var(--font-mono); color: var(--red-bright); font-size: .84rem; background: rgba(235,20,45,.1); padding: .08em .35em; border-radius: 3px; }
+
+  footer { border-top: 1px solid var(--line); padding-block: 2.6rem; background: rgba(7,8,12,.86); }
+  .foot-in { display: flex; flex-wrap: wrap; gap: 1rem 2rem; justify-content: space-between; align-items: baseline; }
+  .foot-mark { font-family: var(--font-display); font-weight: 700; font-size: 1.35rem; color: var(--white); }
+  .foot-mark .f { color: var(--red); }
+  .foot-sig { font-family: var(--font-mono); font-size: .78rem; color: var(--muted); }
+  .foot-legal { color: var(--muted); font-size: .8rem; max-width: 52ch; margin: 0; }
+
+  @media (max-width: 820px) {
+    .hero { align-items: flex-end; min-height: auto; padding-top: min(52vh, 430px); }
+    .two-col { grid-template-columns: 1fr; }
+    .osint-cats { grid-template-columns: 1fr; }
+    .steps { grid-template-columns: 1fr; }
+    .term { transform: none; }
+    .eye-fallback { right: 50%; top: 22vh; transform: translate(50%, -50%); }
+  }
+  @media (hover: none) { .tilt { transform: none !important; } }
+  @media (prefers-reduced-motion: reduce) {
+    html { scroll-behavior: auto; }
+    .dot, .wordmark::before, .wordmark::after, .drips path, .cube, .cursor { animation: none; }
+    .cube { transform: rotateX(-18deg) rotateY(-32deg); }
+    .term, .tilt, .btn { transition: none; }
+  }
+</style>
+
+<canvas id="scene" aria-hidden="true"></canvas>
+
+<div class="page">
+  <header class="hero" id="haut">
+    <div class="eye-fallback" id="eye-fallback" hidden aria-hidden="true"><div class="eye-css"></div></div>
+    <div class="wrap">
+      <div class="hero-inner">
+        <div class="brandline"><span class="dot"></span> multitool PC &amp; réseau pour Windows · made by CLM</div>
+        <div class="logo3d"><h1 class="wordmark" id="wordmark" data-text="fsociety"><span class="f">f</span>society</h1></div>
+        <svg class="drips" viewBox="0 0 560 34" preserveAspectRatio="none" aria-hidden="true">
+          <g fill="#eb142d">
+            <path d="M22 0 q4 14 0 26 q-4 -6 0 -26 Z"/>
+            <path d="M96 0 q5 20 1 31 q-5 -8 -1 -31 Z"/>
+            <path d="M205 0 q4 11 0 19 q-4 -4 0 -19 Z"/>
+            <path d="M318 0 q5 22 1 32 q-5 -9 -1 -32 Z"/>
+            <path d="M410 0 q4 14 0 24 q-4 -5 0 -24 Z"/>
+            <path d="M492 0 q5 17 1 28 q-5 -6 -1 -28 Z"/>
+          </g>
+        </svg>
+        <p class="tagline">nettoyer · optimiser · protéger · réseau — <b>hello, friend.</b></p>
+        <p class="pitch">Un seul outil pour nettoyer ton PC, le garder rapide, chiffrer tes fichiers, et une boîte à outils réseau &amp; OSINT de 34 outils. Rien n'est modifié sans ta confirmation.</p>
+        <div class="cta-row">
+          <a class="btn btn-primary" href="#installer">▸ Installer fsociety</a>
+          <a class="btn btn-ghost" href="#outils">Voir les outils</a>
+        </div>
+        <div class="hint">L'œil te suit. ↓</div>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <section id="quoi">
+      <div class="wrap">
+        <div class="panel">
+          <div class="section-head">
+            <p class="eyebrow">Ce que fait fsociety</p>
+            <h2>Nettoyer, accélérer, protéger — avec les outils officiels de Windows.</h2>
+            <p>fsociety tourne dans une console Windows. Rien n'est supprimé, désactivé ni installé sans un <span style="font-family:var(--font-mono);color:var(--red-bright)">o/n</span> de ta part.</p>
+          </div>
+          <div class="grid">
+            <div class="tilt"><div class="n">01</div><h3>Diagnostic</h3><p>Disques, dossiers les plus lourds, fichiers temporaires. Lecture seule.</p></div>
+            <div class="tilt"><div class="n">02</div><h3>Nettoyage</h3><p>Temporaires, corbeille, Nettoyage de disque et Assistant stockage de Windows.</p></div>
+            <div class="tilt"><div class="n">03 · 05</div><h3>Performances</h3><p>Priorité à un jeu, plan d'alimentation « Performances élevées ».</p></div>
+            <div class="tilt"><div class="n">04</div><h3>État du matériel</h3><p>Processeur, mémoire, carte graphique NVIDIA, températures, conseils sans risque.</p></div>
+            <div class="tilt"><div class="n">06</div><h3>Démarrage</h3><p>Les programmes qui se lancent avec Windows, pour démarrer plus vite.</p></div>
+            <div class="tilt"><div class="n">07</div><h3>Coffre</h3><p>Chiffre et déchiffre tes fichiers avec ton mot de passe. Extension <code>.fsoc</code>.</p></div>
+            <div class="tilt"><div class="n">08</div><h3>Outils recommandés</h3><p>23 logiciels gratuits et légaux, installables via winget après confirmation.</p></div>
+            <div class="tilt"><div class="n">11</div><h3>Optimiseur · mode jeu</h3><p>Ferme les applis et met en pause des services optionnels. Tout se restaure.</p></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="outils">
+      <div class="wrap">
+        <div class="panel">
+          <div class="two-col">
+            <div>
+              <p class="eyebrow">Menu 9</p>
+              <h2 style="font-size:clamp(1.7rem,4.4vw,2.5rem)">Network &amp; OSINT — 34 outils</h2>
+              <p class="lead" style="margin-top:.9rem">La boîte à outils réseau de fsociety. Sources publiques uniquement, pour tes appareils et ton réseau, ou avec autorisation.</p>
+              <div class="osint-cats">
+                <div class="block">
+                  <h4>NETWORK · 16</h4>
+                  <ul>
+                    <li>Scanner de ports, ping, traceroute</li>
+                    <li>DNS, reverse DNS, SSL, en-têtes HTTP</li>
+                    <li>Réseau local, Wi-Fi, IP publique</li>
+                  </ul>
+                </div>
+                <div class="block">
+                  <h4>OSINT &amp; CRYPTO · 18</h4>
+                  <ul>
+                    <li>Fuites d'email, mot de passe fuité</li>
+                    <li>Sherlock : un pseudo sur 60+ sites</li>
+                    <li>Whois, sous-domaines, Recon complète</li>
+                    <li>Crypter AES-256, hash, encodages</li>
+                  </ul>
+                </div>
+              </div>
+              <div class="note">
+                <span class="ic">!</span>
+                <div><b>Charte de confidentialité intégrée.</b> La recherche de pseudo ne lit que des pages publiques et demande d'accepter une charte : à utiliser sur tes propres comptes, ou avec l'accord de la personne.</div>
+              </div>
+            </div>
+            <div class="cube-stage" aria-hidden="true">
+              <div class="cube">
+                <div class="face f1"><span>34<small>outils</small></span></div>
+                <div class="face f2"><span>Sherlock<small>60+ sites</small></span></div>
+                <div class="face f3"><span>AES-256<small>crypter</small></span></div>
+                <div class="face f4"><span>Recon<small>complète</small></span></div>
+                <div class="face f5"><span>DNS<small>whois · ssl</small></span></div>
+                <div class="face f6"><span>Wi-Fi<small>réseau local</small></span></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="intro">
+      <div class="wrap">
+        <div class="panel">
+          <div class="two-col">
+            <div class="term-stage">
+              <div class="term" aria-label="Aperçu du menu fsociety">
+                <div class="term-bar">
+                  <i style="background:#ff5f57"></i><i style="background:#febc2e"></i><i style="background:#28c840"></i>
+                  <span class="t">fsociety — Windows Terminal</span>
+                </div>
+<pre><span class="d">┌──(</span><span class="r">root@fsociety</span><span class="d">)-[~]</span>
+<span class="d">└─</span><span class="w">$</span> fsociety
+
+  <span class="r">1</span>  Diagnostic              <span class="d">ce qui prend de la place</span>
+  <span class="r">2</span>  Nettoyage               <span class="d">temporaires, corbeille</span>
+  <span class="r">4</span>  État du matériel        <span class="d">CPU, mémoire, GPU</span>
+  <span class="r">7</span>  Coffre                  <span class="d">chiffrer tes fichiers</span>
+  <span class="r">8</span>  Outils recommandés      <span class="d">logiciels gratuits</span>
+  <span class="r">9</span>  <span class="w">Network &amp; OSINT</span>         <span class="d">34 outils · by CLM</span>
+ <span class="r">10</span>  Thème                   <span class="d">5 thèmes de couleurs</span>
+ <span class="r">11</span>  Optimiseur              <span class="d">mode jeu</span>
+
+  fsociety ▸ <span class="g cursor">█</span></pre>
+              </div>
+            </div>
+            <div>
+              <p class="eyebrow">Au démarrage</p>
+              <h2 style="font-size:clamp(1.6rem,4.2vw,2.3rem)">Une intro qui pose l'ambiance.</h2>
+              <p class="lead" style="margin-top:.9rem">Une pluie rouge et blanche tombe, « made by CLM » se dessine dedans puis fond en gouttes. Les gouttes peignent un œil géant qui se réveille et te fixe. Puis le logo <b style="color:var(--red)">fsociety</b> apparaît, en caractères qui dégoulinent.</p>
+              <p class="lead" style="margin-top:.8rem">5 thèmes de couleurs, 3 styles de logo, et un affichage qui s'adapte à la taille de ta fenêtre.</p>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="installer">
+      <div class="wrap">
+        <div class="panel">
+          <div class="section-head">
+            <p class="eyebrow">Installer</p>
+            <h2>Trois étapes, sous Windows 10 ou 11.</h2>
+            <p>fsociety a besoin de Python (coche « Add to PATH » pendant l'installation). La partie Network &amp; OSINT utilise PowerShell, déjà présent sur Windows.</p>
+          </div>
+          <div class="steps">
+            <div class="tilt"><div class="n">01</div><h3>Extraire le dossier</h3><p>Décompresse le <code>.zip</code> en entier. Si Windows bloque : clic droit sur le zip ▸ Propriétés ▸ « Débloquer ».</p></div>
+            <div class="tilt"><div class="n">02</div><h3>Lancer</h3><p>Double-clic sur <code>lancer_fsociety.bat</code> : l'intro se joue, puis le menu s'ouvre.</p></div>
+            <div class="tilt"><div class="n">03</div><h3>Choisir</h3><p>Tape le numéro d'un outil. Rien n'est modifié sans ta confirmation.</p></div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <div class="wrap foot-in">
+      <div>
+        <div class="foot-mark"><span class="f">f</span>society</div>
+        <div class="foot-sig">made by CLM · goodbye, friend.</div>
+      </div>
+      <p class="foot-legal">Outil pour ton propre PC. Les scanners réseau et l'OSINT sont réservés à tes appareils, ton réseau, ou ceux pour lesquels tu as l'autorisation. Sources publiques uniquement.</p>
+    </div>
+  </footer>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+/* ===== Scène 3D : l'œil qui te suit + la pluie de caractères en profondeur ===== */
+(function () {
+  var reduce = window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches;
+  var canvas = document.getElementById("scene");
+  var fallback = document.getElementById("eye-fallback");
+  function fail() { canvas.hidden = true; if (fallback) fallback.hidden = false; }
+  if (!window.THREE) { fail(); return; }
+  var renderer;
+  try {
+    renderer = new THREE.WebGLRenderer({ canvas: canvas, antialias: true, powerPreference: "high-performance" });
+  } catch (e) { fail(); return; }
+  if (!renderer.getContext()) { fail(); return; }
+  var small = Math.min(innerWidth, innerHeight) < 700;
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, small ? 1.5 : 1.75));
+  renderer.setClearColor(0x07080c, 1);
+  renderer.outputEncoding = THREE.sRGBEncoding;
+
+  var scene = new THREE.Scene();
+  scene.fog = new THREE.FogExp2(0x07080c, 0.06);
+  var camera = new THREE.PerspectiveCamera(36, 1, 0.1, 100);
+  camera.position.set(0, 0, 7.2);
+
+  scene.add(new THREE.AmbientLight(0x3a3a48, 0.7));
+  var key = new THREE.DirectionalLight(0xffffff, 1.25); key.position.set(-3.5, 4.5, 6); scene.add(key);
+  var rim = new THREE.PointLight(0xeb142d, 2.6, 18); rim.position.set(3.2, -1.8, -1.5); scene.add(rim);
+  var top = new THREE.PointLight(0xff6670, 0.7, 14); top.position.set(1.5, 3.5, 3.5); scene.add(top);
+
+  function texFrom(c) {
+    var t = new THREE.CanvasTexture(c);
+    t.encoding = THREE.sRGBEncoding;
+    t.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+    return t;
+  }
+
+  /* --- blanc de l'œil : le haut de la texture = bord de l'iris, le bas = l'arrière du globe --- */
+  function scleraTexture() {
+    var c = document.createElement("canvas"); c.width = 1024; c.height = 512;
+    var g = c.getContext("2d");
+    var gr = g.createLinearGradient(0, 0, 0, 512);
+    gr.addColorStop(0, "#c9c2c5"); gr.addColorStop(0.05, "#f3f1f2"); gr.addColorStop(0.5, "#ebe5e6"); gr.addColorStop(1, "#cfa9ae");
+    g.fillStyle = gr; g.fillRect(0, 0, 1024, 512);
+    g.lineCap = "round";
+    function branche(x, y, ang, w, prof, lon) {
+      var pas = 26, seg = lon / pas;
+      for (var s = 0; s < pas; s++) {
+        var nx = x + Math.cos(ang) * seg, ny = y + Math.sin(ang) * seg;
+        g.lineWidth = Math.max(0.35, w * (1 - s / pas));
+        g.beginPath(); g.moveTo(x, y); g.lineTo(nx, ny); g.stroke();
+        x = nx; y = ny; ang += (Math.random() - 0.5) * 0.55;
+        if (prof < 2 && Math.random() < 0.09) branche(x, y, ang + (Math.random() < 0.5 ? -1 : 1) * (0.5 + Math.random() * 0.7), w * 0.55 * (1 - s / pas), prof + 1, lon * 0.42);
+        if (y < 14) break;
+      }
+    }
+    for (var i = 0; i < 58; i++) {
+      g.strokeStyle = "rgba(" + (175 + Math.random() * 55 | 0) + "," + (8 + Math.random() * 22 | 0) + "," + (22 + Math.random() * 22 | 0) + "," + (0.55 + Math.random() * 0.4).toFixed(2) + ")";
+      branche(Math.random() * 1024, 512, -Math.PI / 2 + (Math.random() - 0.5) * 0.7, 2.2 + Math.random() * 2.4, 0, 250 + Math.random() * 230);
+    }
+    return texFrom(c);
+  }
+
+  /* --- iris : fibres rouges et blanches, collerette, cryptes, anneau sombre --- */
+  function irisTexture() {
+    var c = document.createElement("canvas"); c.width = c.height = 1024;
+    var g = c.getContext("2d"), cx = 512, R = 512;
+    var gr = g.createRadialGradient(cx, cx, 0, cx, cx, R);
+    gr.addColorStop(0, "#1a0206"); gr.addColorStop(0.31, "#2a0309"); gr.addColorStop(0.35, "#ff4d58");
+    gr.addColorStop(0.47, "#e3162b"); gr.addColorStop(0.72, "#9a0b1a"); gr.addColorStop(0.9, "#480410"); gr.addColorStop(1, "#120104");
+    g.fillStyle = gr; g.beginPath(); g.arc(cx, cx, R, 0, Math.PI * 2); g.fill();
+    for (var i = 0; i < 1100; i++) {
+      var a = Math.random() * Math.PI * 2, r0 = R * (0.34 + Math.random() * 0.1), r1 = R * (0.6 + Math.random() * 0.34);
+      var blanc = Math.random() < 0.26, wob = (Math.random() - 0.5) * 0.12;
+      g.strokeStyle = blanc ? "rgba(255,232,236," + (0.16 + Math.random() * 0.3).toFixed(2) + ")"
+                            : "rgba(" + (50 + Math.random() * 90 | 0) + ",0,8," + (0.22 + Math.random() * 0.35).toFixed(2) + ")";
+      g.lineWidth = 1 + Math.random() * 2.4;
+      g.beginPath(); g.moveTo(cx + Math.cos(a) * r0, cx + Math.sin(a) * r0);
+      g.quadraticCurveTo(cx + Math.cos(a + wob) * (r0 + r1) / 2, cx + Math.sin(a + wob) * (r0 + r1) / 2, cx + Math.cos(a) * r1, cx + Math.sin(a) * r1);
+      g.stroke();
+    }
+    g.strokeStyle = "rgba(255,150,160,0.55)"; g.lineWidth = 6; g.beginPath();
+    for (var k = 0; k <= 150; k++) {
+      var aa = k / 150 * Math.PI * 2, rr = R * (0.47 + 0.026 * Math.sin(aa * 13));
+      var px = cx + Math.cos(aa) * rr, py = cx + Math.sin(aa) * rr;
+      if (k === 0) g.moveTo(px, py); else g.lineTo(px, py);
+    }
+    g.stroke();
+    for (var j = 0; j < 30; j++) {
+      var ac = Math.random() * Math.PI * 2, rc = R * (0.52 + Math.random() * 0.26);
+      g.fillStyle = "rgba(18,0,4,0.55)"; g.beginPath();
+      g.ellipse(cx + Math.cos(ac) * rc, cx + Math.sin(ac) * rc, 6 + Math.random() * 13, 3 + Math.random() * 6, ac, 0, Math.PI * 2); g.fill();
+    }
+    var lr = g.createRadialGradient(cx, cx, R * 0.82, cx, cx, R);
+    lr.addColorStop(0, "rgba(0,0,0,0)"); lr.addColorStop(1, "rgba(8,0,2,0.92)");
+    g.fillStyle = lr; g.beginPath(); g.arc(cx, cx, R, 0, Math.PI * 2); g.fill();
+    return texFrom(c);
+  }
+
+  /* --- reflet de fenêtre (avec sa croisée) sur la cornée --- */
+  function refletTexture() {
+    var c = document.createElement("canvas"); c.width = c.height = 256;
+    var g = c.getContext("2d");
+    g.filter = "blur(3px)";
+    g.fillStyle = "rgba(255,255,255,0.95)";
+    var x = 40, y = 40, w = 176, h = 176, r = 34;
+    g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r);
+    g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.fill();
+    g.filter = "none"; g.globalCompositeOperation = "destination-out";
+    g.fillStyle = "rgba(0,0,0,0.75)"; g.fillRect(122, 40, 12, 176); g.fillRect(40, 122, 176, 12);
+    return texFrom(c);
+  }
+  function lueurTexture(rgb) {
+    var c = document.createElement("canvas"); c.width = c.height = 256;
+    var g = c.getContext("2d"), gr = g.createRadialGradient(128, 128, 0, 128, 128, 128);
+    gr.addColorStop(0, "rgba(" + rgb + ",0.55)"); gr.addColorStop(0.45, "rgba(" + rgb + ",0.16)"); gr.addColorStop(1, "rgba(" + rgb + ",0)");
+    g.fillStyle = gr; g.fillRect(0, 0, 256, 256);
+    return texFrom(c);
+  }
+
+  /* --- l'œil --- */
+  var oeil = new THREE.Group();
+  var BORD = 0.5;                                   // angle (rad) du trou de l'iris dans le globe
+  var gSclere = new THREE.SphereGeometry(1, 96, 64, 0, Math.PI * 2, BORD, Math.PI - BORD);
+  gSclere.rotateX(Math.PI / 2);                     // le trou regarde vers +z (vers toi)
+  var sclere = new THREE.Mesh(gSclere, new THREE.MeshStandardMaterial({ map: scleraTexture(), roughness: 0.42, metalness: 0 }));
+  oeil.add(sclere);
+  var rIris = Math.sin(BORD), zIris = Math.cos(BORD);
+  var iris = new THREE.Mesh(new THREE.CircleGeometry(rIris, 96), new THREE.MeshStandardMaterial({ map: irisTexture(), roughness: 0.55, metalness: 0 }));
+  iris.position.z = zIris; oeil.add(iris);
+  var pupille = new THREE.Mesh(new THREE.CircleGeometry(rIris * 0.33, 64), new THREE.MeshBasicMaterial({ color: 0x040103 }));
+  pupille.position.z = zIris + 0.002; oeil.add(pupille);
+  var rCornee = 0.56, angCornee = Math.asin(rIris / rCornee);
+  var gCornee = new THREE.SphereGeometry(rCornee, 64, 32, 0, Math.PI * 2, 0, angCornee);
+  gCornee.rotateX(Math.PI / 2);
+  var zCornee = zIris - rCornee * Math.cos(angCornee);
+  var cornee = new THREE.Mesh(gCornee, new THREE.MeshPhysicalMaterial({
+    color: 0xffffff, roughness: 0.04, metalness: 0, transparent: true, opacity: 0.16,
+    clearcoat: 1, clearcoatRoughness: 0.02, depthWrite: false
+  }));
+  cornee.position.z = zCornee; oeil.add(cornee);
+  scene.add(oeil);
+
+  var halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: lueurTexture("235,20,45"), blending: THREE.AdditiveBlending, depthWrite: false, transparent: true }));
+  halo.scale.set(5.2, 5.2, 1); scene.add(halo);
+
+  var reflet = new THREE.Mesh(new THREE.PlaneGeometry(0.2, 0.2), new THREE.MeshBasicMaterial({ map: refletTexture(), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
+  scene.add(reflet);
+  var reflet2 = new THREE.Mesh(new THREE.PlaneGeometry(0.07, 0.07), new THREE.MeshBasicMaterial({ map: lueurTexture("255,220,225"), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
+  scene.add(reflet2);
+
+  /* --- la pluie : des colonnes de caractères à différentes profondeurs --- */
+  var CARS = "01$#@%&*+=<>/\\|ABCDEF0123456789";
+  function colonneTexture() {
+    var c = document.createElement("canvas"); c.width = 64; c.height = 1024;
+    var g = c.getContext("2d"), n = 22, pas = 1024 / n;
+    g.font = "bold 42px 'JetBrains Mono', monospace"; g.textAlign = "center";
+    for (var i = 0; i < n; i++) {
+      var t = i / (n - 1);
+      g.fillStyle = i === n - 1 ? "rgba(255,255,255,1)" : "rgba(235," + (18 + 60 * t | 0) + "," + (42 + 40 * t | 0) + "," + Math.pow(t, 1.5).toFixed(3) + ")";
+      g.fillText(CARS[Math.random() * CARS.length | 0], 32, i * pas + pas * 0.82);
+    }
+    return texFrom(c);
+  }
+  var reserve = []; for (var p = 0; p < 16; p++) reserve.push(colonneTexture());
+  var colonnes = [], NB = small ? 38 : 72, geoCol = new THREE.PlaneGeometry(0.34, 7.4);
+  function placer(m, auHasard) {
+    m.position.set((Math.random() - 0.5) * 24, auHasard ? (Math.random() - 0.5) * 20 : 10 + Math.random() * 6, -2 - Math.random() * 15);
+    m.userData.v = 1.4 + Math.random() * 2.2;
+    m.material.map = reserve[Math.random() * reserve.length | 0];
+    m.material.needsUpdate = true;
+  }
+  for (var q = 0; q < NB; q++) {
+    var m = new THREE.Mesh(geoCol, new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0.85 }));
+    placer(m, true); colonnes.push(m); scene.add(m);
+  }
+
+  /* --- poussière rouge --- */
+  var nbP = small ? 220 : 480, pos = new Float32Array(nbP * 3);
+  for (var d = 0; d < nbP; d++) { pos[d * 3] = (Math.random() - 0.5) * 22; pos[d * 3 + 1] = (Math.random() - 0.5) * 14; pos[d * 3 + 2] = -1 - Math.random() * 14; }
+  var gp = new THREE.BufferGeometry(); gp.setAttribute("position", new THREE.BufferAttribute(pos, 3));
+  var poussiere = new THREE.Points(gp, new THREE.PointsMaterial({ color: 0xff4050, size: 0.035, transparent: true, opacity: 0.6, depthWrite: false }));
+  scene.add(poussiere);
+
+  /* --- mise en page selon l'écran --- */
+  var base = new THREE.Vector3(), echelle = 1, etroit = false;
+  function taille() {
+    var w = innerWidth, h = innerHeight;
+    renderer.setSize(w, h, false);
+    camera.aspect = w / h; camera.updateProjectionMatrix();
+    etroit = w / h < 1.05 || w < 820;
+    if (etroit) { base.set(0, 1.25, 0); echelle = 0.82; }
+    else { base.set(Math.min(2.1, 1.25 * camera.aspect), 0.1, 0); echelle = 1.15; }
+  }
+  taille();
+  addEventListener("resize", taille);
+
+  /* --- souris / toucher : l'œil regarde le pointeur --- */
+  var souris = new THREE.Vector2(0, 0), dernierMouvement = -10, cible = new THREE.Vector3(0, 0, 4);
+  function bouge(x, y) { souris.set(x / innerWidth * 2 - 1, -(y / innerHeight) * 2 + 1); dernierMouvement = performance.now() / 1000; }
+  addEventListener("pointermove", function (e) { bouge(e.clientX, e.clientY); }, { passive: true });
+  addEventListener("pointerdown", function (e) { bouge(e.clientX, e.clientY); contraction = 1; }, { passive: true });
+  var contraction = 0, errance = new THREE.Vector2(), prochaineErrance = 0;
+
+  var wm = document.getElementById("wordmark");
+  var horloge = new THREE.Clock(), aide = new THREE.Object3D(), tmp = new THREE.Vector3(), tmp2 = new THREE.Vector3();
+  var avant = new THREE.Vector3(), L = new THREE.Vector3(), V = new THREE.Vector3(), Hh = new THREE.Vector3();
+
+  function image() {
+    var dt = Math.min(horloge.getDelta(), 0.05), t = horloge.elapsedTime;
+    var defil = Math.min(scrollY / innerHeight, 2);
+
+    // position : l'œil recule et monte quand on fait défiler la page
+    oeil.position.set(base.x + (etroit ? 0 : defil * 0.5), base.y + defil * (etroit ? 1.6 : 1.1), base.z - defil * 1.6);
+    oeil.scale.setScalar(echelle * (1 - defil * 0.12));
+    halo.position.copy(oeil.position).add(tmp.set(0, 0, -0.6));
+
+    // où regarder : le pointeur, ou des petits coups d'œil quand rien ne bouge
+    var inactif = t - dernierMouvement > 2.5;
+    if (inactif && t > prochaineErrance) { errance.set((Math.random() - 0.5) * 1.2, (Math.random() - 0.5) * 0.8); prochaineErrance = t + 1.2 + Math.random() * 2.2; }
+    var sx = inactif ? errance.x : souris.x, sy = inactif ? errance.y : souris.y;
+    tmp.set(sx, sy, 0.5).unproject(camera).sub(camera.position).normalize();
+    var dist = (3.2 - camera.position.z) / tmp.z;
+    cible.copy(camera.position).add(tmp.multiplyScalar(dist));
+    aide.position.copy(oeil.position); aide.lookAt(cible);
+    oeil.quaternion.slerp(aide.quaternion, 1 - Math.exp(-dt * (inactif ? 9 : 7)));
+
+    // la pupille respire, et se contracte quand tu cliques
+    contraction = Math.max(0, contraction - dt * 1.4);
+    var s = (1 + 0.06 * Math.sin(t * 1.3)) * (1 - 0.38 * Math.sin(Math.min(contraction, 1) * Math.PI / 2));
+    pupille.scale.set(s, s, 1);
+
+    // reflets : ils restent sous la lumière, même quand l'œil tourne (vrai demi-vecteur)
+    oeil.updateMatrixWorld();
+    var centre = oeil.localToWorld(tmp2.set(0, 0, zCornee));
+    avant.set(0, 0, 1).applyQuaternion(oeil.quaternion);
+    function placeReflet(mesh, lumPos, decal) {
+      L.copy(lumPos).sub(centre).normalize(); V.copy(camera.position).sub(centre).normalize();
+      Hh.copy(L).add(V).normalize();
+      var ok = Hh.dot(avant) > Math.cos(angCornee * 0.85);
+      mesh.visible = ok;
+      if (!ok) return;
+      mesh.position.copy(centre).add(tmp.copy(Hh).multiplyScalar(rCornee * oeil.scale.x * 1.003 + decal));
+      mesh.lookAt(tmp.copy(mesh.position).add(Hh));
+      mesh.scale.setScalar(oeil.scale.x);
+    }
+    placeReflet(reflet, key.position, 0);
+    placeReflet(reflet2, top.position, 0.001);
+
+    // pluie
+    for (var i = 0; i < colonnes.length; i++) {
+      var c = colonnes[i];
+      c.position.y -= c.userData.v * dt;
+      if (c.position.y < -11) placer(c, false);
+      else if (Math.random() < 0.004) { c.material.map = reserve[Math.random() * reserve.length | 0]; c.material.needsUpdate = true; }
+    }
+    poussiere.rotation.y = t * 0.02;
+
+    // léger parallaxe de la caméra
+    camera.position.x += ((souris.x * 0.35) - camera.position.x) * (1 - Math.exp(-dt * 2));
+    camera.position.y += ((souris.y * 0.22) - camera.position.y) * (1 - Math.exp(-dt * 2));
+    camera.lookAt(0, 0, 0);
+
+    // le logo 3D suit un peu la souris
+    if (wm) wm.style.transform = "rotateX(" + (souris.y * 7).toFixed(2) + "deg) rotateY(" + (souris.x * -10).toFixed(2) + "deg)";
+
+    renderer.render(scene, camera);
+  }
+
+  if (reduce) {
+    image();
+    addEventListener("resize", function () { image(); });
+  } else {
+    renderer.setAnimationLoop(image);
+  }
+})();
+
+/* ===== Cartes qui s'inclinent en 3D sous la souris ===== */
+(function () {
+  if (window.matchMedia && (matchMedia("(prefers-reduced-motion: reduce)").matches || matchMedia("(hover: none)").matches)) return;
+  document.querySelectorAll(".tilt").forEach(function (el) {
+    el.addEventListener("pointermove", function (e) {
+      var r = el.getBoundingClientRect(), x = (e.clientX - r.left) / r.width, y = (e.clientY - r.top) / r.height;
+      el.style.transform = "rotateX(" + ((0.5 - y) * 12).toFixed(2) + "deg) rotateY(" + ((x - 0.5) * 14).toFixed(2) + "deg) translateZ(6px)";
+      el.style.setProperty("--mx", (x * 100).toFixed(1) + "%");
+      el.style.setProperty("--my", (y * 100).toFixed(1) + "%");
+    });
+    el.addEventListener("pointerleave", function () { el.style.transform = ""; });
+  });
+})();
+</script>
