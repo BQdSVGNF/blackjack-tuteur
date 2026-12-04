@@ -120,6 +120,22 @@ Une fois un masque modifié, il faut le recopier dans `$MaskSrc` ou `$MadeByArt`
 - v3 : « made by » et logo réduits, F11 et redimensionnement sans bug, 33 outils Network/OSINT complets, chiffrement AES-256, chiffrements classiques.
 - Correctif v3 : 8 apostrophes typographiques remplacées. **Le prochain lancement sur le PC de l'utilisateur doit confirmer que le script démarre.**
 
+## 20. Décembre 2026 : connexion plus robuste + IP (voir les clients, masquer la sienne)
+
+- **Connexion** : `licence._adresses()` ajoute `127.0.0.1:<port>` en dernier recours, donc
+  quand le panel et l'outil tournent sur LE MÊME PC, l'outil trouve le panel sans découverte
+  Wi-Fi ni pare-feu. (Sur deux PC : même Wi-Fi pour la découverte, sinon taper l'adresse [A],
+  et ouvrir le port côté pare-feu/box.)
+- **Voir l'IP des clients** : le serveur reçoit déjà l'IP de chaque requête ; `demande()` prend
+  `ip` et l'écrit dans la licence (`r["ip"]`, tronquée à 45 car.), `do_POST` passe
+  `self.client_address[0]`. Nouvelle colonne « adresse IP » dans le tableau. Le nom du PC n'est
+  toujours PAS stocké (seulement une empreinte anonyme) — légal : c'est l'opérateur qui voit les
+  connexions à SON serveur ; prévenir ses utilisateurs reste sa responsabilité (RGPD).
+- **Masquer MON IP** : `reglages["masquer_ip"]` (défaut **oui**). `_sans_ip()` → « ••••:8765 » ;
+  `Panel._adr_aff()` masque l'adresse du panel dans l'en-tête et « Préparer les zips » (les zips
+  contiennent quand même la VRAIE adresse). Réglages [4] bascule oui/non ; les clés passent [5].
+- Tests : `test_licences.py` 51/51 (l'IP est gardée, le nom du PC non).
+
 ## 19. Décembre 2026 : l'outil client en `.exe` (PyInstaller, cacher le code)
 
 **But** : par défaut l'outil est en Python ; quelqu'un qui sait lire le code peut enlever le

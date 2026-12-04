@@ -48,7 +48,8 @@ class Base:
         self.f_reg = os.path.join(dossier, "reglages.json")
         self.f_cle = os.path.join(dossier, "cle_privee.txt")
         self.licences = self._lire(self.f_lic, {})
-        self.reglages = {"port": L.PORT_DEFAUT, "adresses_publiques": [], "hors_ligne": L.HORS_LIGNE_DEFAUT}
+        self.reglages = {"port": L.PORT_DEFAUT, "adresses_publiques": [], "hors_ligne": L.HORS_LIGNE_DEFAUT,
+                         "masquer_ip": True}          # masquer MON adresse dans les écrans du panel
         self.reglages.update(self._lire(self.f_reg, {}))
         if not os.path.exists(self.f_cle):              # premier lancement sans clé : on en crée une
             s, _ = ed.nouvelle_cle()
@@ -107,7 +108,7 @@ class Base:
                 cle = L.generer_cle(prefixe)
             self.licences[cle] = {"marque": produit, "duree": int(duree_s), "note": note[:40],
                                   "cree": int(time.time()), "active_le": None, "fin": None,
-                                  "pc": None, "bloquee": False, "vu": None, "version": None}
+                                  "pc": None, "bloquee": False, "vu": None, "version": None, "ip": None}
             if hl:
                 self.licences[cle]["hl"] = int(hl)
             self.sauver()
@@ -184,7 +185,7 @@ class Base:
         return {"ok": False, "erreur": code, "preuve": preuve}
 
     # ------------------------------------------------------------------ demandes des outils
-    def demande(self, action, d):
+    def demande(self, action, d, ip=""):
         cle = L.normaliser(str(d.get("cle", "")))
         pc = str(d.get("pc", ""))[:64]
         if not cle or not pc:
@@ -195,7 +196,10 @@ class Base:
                 return self.refus(cle, pc, "inconnue")
             if str(d.get("marque", "")) != r["marque"]:
                 return {"ok": False, "erreur": "mauvaise_marque"}
-            r["vu"] = int(time.time()) if r["pc"] in (None, pc) else r["vu"]
+            if r["pc"] in (None, pc):                  # requête du bon PC : on note l'heure et l'IP
+                r["vu"] = int(time.time())
+                if ip:
+                    r["ip"] = ip[:45]                  # IP vue par le serveur (IPv4 ou IPv6)
             if r["bloquee"]:
                 return self.refus(cle, pc, "bloquee")
             if r["pc"] is None:
@@ -266,7 +270,7 @@ class Serveur:
                         raise ValueError
                 except (ValueError, UnicodeDecodeError):
                     return self._repondre(400, {"ok": False, "erreur": "format"})
-                self._repondre(200, base.demande(action, d))
+                self._repondre(200, base.demande(action, d, self.client_address[0]))
 
         try:
             self.http = ThreadingHTTPServer(("0.0.0.0", base.port()), H)
@@ -353,6 +357,11 @@ def _date(t):
     return time.strftime("%d/%m/%Y %H:%M", time.localtime(t)) if t else "—"
 
 
+def _sans_ip(a):
+    """Masque l'adresse mais garde le port : « 192.168.1.20:8765 » → « ••••:8765 »."""
+    return "••••:" + a.rsplit(":", 1)[1] if ":" in a else "••••"
+
+
 def _il_y_a(t):
     if not t:
         return "jamais"
@@ -398,6 +407,11 @@ class Panel:
         self.serveur = Serveur(self.base)
         self.serveur.demarrer()
 
+    def _adr_aff(self, n=3):
+        """Les adresses du panel pour l'AFFICHAGE : masquées si « masquer mon IP » est activé."""
+        a = self.base.adresses()[:n]
+        return [_sans_ip(x) for x in a] if self.base.reglages.get("masquer_ip", True) else a
+
     # ------------------------------------------------------------------ en-tête
     def entete(self, titre=""):
         _effacer()
@@ -406,7 +420,7 @@ class Panel:
         print("  " + BLANC + G + "PANEL ADMIN" + B + GRIS + "  ·  licences fsociety / X4LT  ·  made by CLM" + B)
         n_en_ligne = sum(1 for c in self.base.licences if self.base.statut(c) == "en ligne")
         if self.serveur.http:
-            adr = ", ".join(self.base.adresses()[:3]) or f"port {self.base.port()}"
+            adr = ", ".join(self._adr_aff(3)) or f"port {self.base.port()}"
             print(f"  {VERT}● serveur en marche{B} {GRIS}sur {adr}  ·  {B}{BLANC}{n_en_ligne} en ligne{B}")
         else:
             print(f"  {ROUGE}● serveur arrêté{B} {GRIS}{self.serveur.erreur}{B}")
@@ -417,7 +431,7 @@ class Panel:
     # ------------------------------------------------------------------ choisir une licence
     def tableau(self, cles):
         print(f"  {GRIS}{'n°':>3}  {'clé':<29} {'outil':<8} {'pour':<12} {'pass':<15} {'reste':<15} "
-              f"{'statut':<11} {'coupé hors ligne dans':<22} contact{B}")
+              f"{'statut':<11} {'coupé hors ligne dans':<22} {'contact':<12} adresse IP{B}")
         for i, c in enumerate(cles, 1):
             r = self.base.licences[c]
             st = self.base.statut(c)
@@ -442,7 +456,8 @@ class Panel:
             print(f"  {BLANC}{i:>3}{B}  {BLANC}{c:<29}{B} {marque.MARQUES[r['marque']]['nom']:<8} "
                   f"{(r['note'] or '—')[:12]:<12} {_duree_texte(r['duree'])[:15]:<15} {c_reste}{t_reste:<15}{B} "
                   f"{COUL_STATUT.get(st, '')}{st:<11}{B} {c_hl}{t_hl:<22}{B} "
-                  f"{GRIS}{_il_y_a(r['vu']) if r['pc'] else '—'}{B}")
+                  f"{GRIS}{(_il_y_a(r['vu']) if r['pc'] else '—'):<12}{B} "
+                  f"{GRIS}{(r.get('ip') or '—')}{B}")
 
     def choisir(self, titre, filtre=None):
         cles = [c for c in sorted(self.base.licences, key=lambda k: -self.base.licences[k]["cree"])
@@ -631,8 +646,10 @@ class Panel:
         if faits:
             print(f"  {VERT}{G}✔ Prêts dans le dossier a_envoyer :{B} {BLANC}{', '.join(faits)}{B}")
             print(f"  {GRIS}Ils contiennent la clé PUBLIQUE de ce panel et ses adresses :{B}")
-            for a in self.base.adresses():
+            for a in self._adr_aff(99):
                 print(f"     {BLANC}{a}{B}")
+            if self.base.reglages.get("masquer_ip", True):
+                print(f"  {GRIS}(ton adresse est masquée à l'écran ; la VRAIE adresse est bien écrite dans les zips){B}")
             print(f"  {GRIS}Envoie ces zips (pas le panel !) aux personnes.{B}\n")
         else:
             print(f"  {ROUGE}Aucun zip dans le dossier « clients ».{B}\n")
@@ -648,7 +665,10 @@ class Panel:
             print(f"  {BLANC}[3]{B} Délai hors ligne : {BLANC}{_delai_texte(self.base.delai_hl())}{B}")
             print(f"      {GRIS}sans contact avec ce panel pendant ce temps, l'outil se coupe et ne se relance plus{B}")
             print(f"      {GRIS}(chaque contact remet le compteur à neuf ; ce PC doit donc être allumé assez souvent){B}")
-            print(f"  {BLANC}[4]{B} Nouvelle paire de clés de signature {GRIS}(coupe TOUTES les licences !){B}")
+            masq = self.base.reglages.get("masquer_ip", True)
+            print(f"  {BLANC}[4]{B} Masquer mon adresse IP dans le panel : {BLANC}{'oui' if masq else 'non'}{B}")
+            print(f"      {GRIS}(cache TON adresse à l'écran ; les adresses écrites dans les zips ne changent pas){B}")
+            print(f"  {BLANC}[5]{B} Nouvelle paire de clés de signature {GRIS}(coupe TOUTES les licences !){B}")
             print(f"  {BLANC}[0]{B} Retour")
             c = _demander("Ton choix")
             if c == "1":
@@ -674,6 +694,9 @@ class Panel:
                     print(f"\n  {ROUGE}Délai refusé (entre 10 min et 30 jours).{B}\n")
                 _pause()
             elif c == "4":
+                self.base.reglages["masquer_ip"] = not masq
+                self.base.sauver()
+            elif c == "5":
                 if _demander("Tape NOUVELLES CLES pour confirmer") == "NOUVELLES CLES":
                     s, _ = ed.nouvelle_cle()
                     Base._ecrire(self.base.f_cle, s.hex())

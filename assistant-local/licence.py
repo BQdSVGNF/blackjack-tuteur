@@ -365,6 +365,9 @@ def _adresses(adresse=None, chercher=True):
         for a in decouvrir_panel():
             if a not in vues:
                 vues.append(a)
+    loc = f"127.0.0.1:{config()['port']}"            # dernier recours : le panel sur CE PC
+    if loc not in vues:
+        vues.append(loc)
     return vues
 
 
