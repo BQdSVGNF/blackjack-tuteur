@@ -219,6 +219,20 @@ def _ecrire(texte=""):
     ui._ecrire(ui.BASE + texte + ui.BASE + "\n")
 
 
+def _par(texte, couleur="", prefixe="  "):
+    """Écrit un paragraphe en coupant AUX ESPACES selon la largeur réelle de la
+    fenêtre : plus aucun mot coupé en deux quand la fenêtre est étroite."""
+    larg = max(ui.largeur() - 1 - len(prefixe) - 1, 24)
+    ligne = ""
+    for mot in texte.split(" "):
+        if ligne and len(ligne) + 1 + len(mot) > larg:
+            _ecrire(prefixe + couleur + ligne)
+            ligne = mot
+        else:
+            ligne = (ligne + " " + mot) if ligne else mot
+    _ecrire(prefixe + couleur + ligne)
+
+
 def _logo(lignes_max, largeur_pref):
     """Le petit logo des écrans : en caractères (police slant, comme « made by CLM »)
     ou en blocs selon le style choisi. [] si la fenêtre est trop petite."""
@@ -1471,16 +1485,16 @@ def ecran_licence():
     ex = licence.marque.M["prefixe"] + "-XXXXX-XXXXX-XXXXX-XXXX"
     while True:
         _ecran_activation_titre()
-        _ecrire("  " + C_TEXTE + "Colle la clé de licence que l'admin t'a donnée.")
-        _ecrire("  " + C_DISCRET + "Format : " + ex + "  ·  1 clé = 1 PC")
+        _par("Colle la clé de licence que l'admin t'a donnée.", C_TEXTE)
+        _par("Format : " + ex + "  ·  1 clé = 1 PC", C_DISCRET)
         _ecrire()
-        _ecrire("  " + C_DISCRET + licence.VIE_PRIVEE)
+        _par(licence.VIE_PRIVEE, C_DISCRET)
         if adresse:
             _ecrire("  " + C_DISCRET + "Panel : " + C_TEXTE + adresse)
-        _ecrire("  " + C_DISCRET + "[A] taper l'adresse du panel   ·   0 = quitter")
+        _par("[A] taper l'adresse du panel   ·   0 = quitter", C_DISCRET)
         if message:
             _ecrire()
-            _ecrire("  " + C_DANGER + message)
+            _par(message, C_DANGER)
         rep_ = _demander("Ta clé")
         bas = rep_.lower().strip()
         if bas in ("0", "q", "quitter", "exit"):
@@ -1504,10 +1518,10 @@ def ecran_licence():
                 message += "  [A] pour taper son adresse."
             continue
         _ecran_activation_titre("ACTIVÉ")
-        _ecrire("  " + C_OK + ui.GRAS + "✔ " + licence.marque.NOM + " est activé sur ce PC. hello, friend.")
+        _par("✔ " + licence.marque.NOM + " est activé sur ce PC. hello, friend.", C_OK + ui.GRAS)
         _ecrire("  " + C_TEXTE + ui.GRAS + licence.texte_fin(r) + C_DISCRET + "  ·  clé : " + r["cle"])
-        _ecrire("  " + C_DISCRET + "Hors ligne, l'outil marche encore " + licence.compte(
-            (r.get("hl") or 0) - (r.get("emis") or 0)) + " sans revoir le panel, puis il se coupe.")
+        _par("Hors ligne, l'outil marche encore " + licence.compte(
+            (r.get("hl") or 0) - (r.get("emis") or 0)) + " sans revoir le panel, puis il se coupe.", C_DISCRET)
         licence.demarrer_suivi()
         time.sleep(2.2)
         return True
@@ -1520,16 +1534,15 @@ def _ecran_reconnexion(raison):
     message = licence.ERREURS.get(raison, "")
     while True:
         _ecran_activation_titre("RECONNEXION")
-        _ecrire("  " + C_DANGER + ui.GRAS + "Le compte à rebours hors ligne est arrivé à zéro.")
-        _ecrire("  " + C_TEXTE + "Pour continuer, l'outil doit revoir le panel de l'admin "
-                "(même Wi-Fi, ou son adresse).")
+        _par("Le compte à rebours hors ligne est arrivé à zéro.", C_DANGER + ui.GRAS)
+        _par("Pour continuer, l'outil doit revoir le panel de l'admin (même Wi-Fi, ou son adresse).", C_TEXTE)
         _ecrire()
         if adresse:
             _ecrire("  " + C_DISCRET + "Panel : " + C_TEXTE + adresse)
-        _ecrire("  " + C_DISCRET + "[Entrée] réessayer   ·   [A] taper l'adresse du panel   ·   0 = quitter")
+        _par("[Entrée] réessayer   ·   [A] taper l'adresse du panel   ·   0 = quitter", C_DISCRET)
         if message:
             _ecrire()
-            _ecrire("  " + C_DANGER + message)
+            _par(message, C_DANGER)
         rep_ = _demander("Ton choix").lower().strip()
         if rep_ in ("0", "q", "quitter", "exit"):
             return False
@@ -1560,7 +1573,7 @@ def licence_coupee():
     if not licence.ETAT["bloquee"]:
         return False
     _ecran_activation_titre("LICENCE")
-    _ecrire("  " + C_DANGER + ui.GRAS + licence.ETAT["message"])
+    _par(licence.ETAT["message"], C_DANGER + ui.GRAS)
     _ecrire()
     _demander("Entrée pour quitter")
     return True
