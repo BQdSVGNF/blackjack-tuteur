@@ -1,0 +1,53 @@
+name: Construire les .exe (Windows)
+
+# Lancé à la demande (bouton « Run workflow », ou déclenché par Claude).
+# Les machines Windows de GitHub fabriquent les .exe fsociety et X4LT, sans clé privée
+# (config_licence.json du dépôt ne contient que la clé publique). Résultat = un artefact
+# téléchargeable « exes-windows ».
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: bash
+        working-directory: assistant-local
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Installer PyInstaller + Pillow
+        run: python -m pip install --disable-pip-version-check pyinstaller==6.22.3 pillow
+
+      - name: Reconstruire les arbres clients (sans clé privée)
+        run: |
+          python fsociety/dev/arbre_client.py fsociety build_out/fsociety
+          python fsociety/dev/arbre_client.py x4lt     build_out/X4LT
+
+      - name: Fabriquer les .exe
+        run: |
+          python build_out/fsociety/faire_un_exe/construire_exe.py build_out/fsociety
+          python build_out/X4LT/faire_un_exe/construire_exe.py      build_out/X4LT
+
+      - name: Rassembler la livraison
+        run: |
+          mkdir -p livraison/fsociety livraison/X4LT
+          cp build_out/fsociety/exe/dist/* livraison/fsociety/
+          cp build_out/X4LT/exe/dist/*     livraison/X4LT/
+          echo "--- contenu livré ---"
+          ls -la livraison/fsociety livraison/X4LT
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: exes-windows
+          path: assistant-local/livraison
+          if-no-files-found: error
+          retention-days: 7
