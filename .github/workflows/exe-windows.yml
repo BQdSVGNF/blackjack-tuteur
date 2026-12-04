@@ -6,6 +6,9 @@ name: Construire les .exe (Windows)
 # téléchargeable « exes-windows ».
 on:
   workflow_dispatch:
+  push:
+    branches: [ccr-97986a43-iqxhje]
+    paths: ['.github/workflows/exe-windows.yml']   # ne relance que si CE fichier change
 
 permissions:
   contents: read
