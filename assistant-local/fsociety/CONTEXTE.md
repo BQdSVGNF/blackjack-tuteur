@@ -403,3 +403,25 @@ Mr. Robot » (X4LT), ou du Python qui ne compile pas.
   l'iris et le style de l'œil). Thème par défaut : `rouge`.
 - Pour ajouter un thème : une entrée dans `$Palettes` (ici) ET dans `THEMES` + `ORDRE_THEMES` (fsociety.py), avec le même nom.
 - Toujours pas de PowerShell dans l'environnement de développement : vérifier avec `dev/pscheck.py`.
+
+## 21. Licences HORS LIGNE (refonte — plus aucun serveur)
+
+Avant : clé courte vérifiée en ligne par un panel (serveur HTTP + tunnel). **Supprimé.**
+Maintenant la **clé EST la licence** : un jeton signé Ed25519 `préfixe.corps.signature`
+(~210 caractères, collable) qui contient `{v,id,marque,duree,fin,emis}`. Le client la
+vérifie **en local** avec la clé publique embarquée (`config_licence.json`), sans réseau.
+
+- `licence.py` (client) : `fabriquer_cle()` (admin), `_jeton_de_cle()`, `activer()` (vérif
+  locale → écrit `{jeton,pc,horloge}`), `etat_local()` (signature + marque + PC + fin +
+  horloge reculée). Plus de `_poster/_demande/decouvrir_panel/verifier_en_ligne/_adresses`.
+  `demarrer_suivi()` = surveille juste la fin du pass et l'horloge, en local.
+- `admin/panel.py` : réécrit. Plus de `Serveur`/HTTP/découverte Wi-Fi/en-ligne/bloquer/
+  prolonger/libérer/tunnel. Menu : 1 Créer, 2 Liste, 3 Revoir/renvoyer, 4 Supprimer(liste),
+  5 Préparer les zips (grave la clé PUBLIQUE), 6 Activer CE PC, 7 Nouvelle paire de clés.
+  Le pass démarre à la **création** (`fin = emis + durée`, 0 = à vie).
+- Conséquence assumée : **on ne peut pas couper une clé avant sa date de fin** (zéro serveur).
+  → pass courts + recréer à chaque renouvellement. « Supprimer » n'enlève que la ligne du panel.
+- `config_licence.json` (dépôt) = clé publique ; doit correspondre à la clé privée admin
+  (`scratchpad/secret_admin/cle_privee.txt`). Déjà le cas → l'.exe vérifie les clés d'emblée.
+- Retiré : `admin/tunnel_cloudflare.bat`, `admin/LISEZMOI_TUNNEL.txt`. `LISEZMOI_ADMIN.txt` réécrit.
+- Tests : `scratchpad/test_offline.py` (14/14), dont clé forgée / modifiée à la main / expirée refusées.

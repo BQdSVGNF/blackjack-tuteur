@@ -1461,37 +1461,20 @@ def _ecran_activation_titre(sous_titre="ACTIVATION"):
 
 
 def ecran_licence():
-    """Licence donnée par l'admin (panel X4LT) : 1 clé = 1 PC, un « pass » (24 heures, 7 jours,
-    … à vie). Déjà activé sur ce PC → on passe direct (et on se signale au panel en arrière-plan).
-    Compteur hors ligne à zéro → il faut revoir le panel (écran « reconnexion »).
-    Sinon on demande la clé ; l'outil trouve le panel sur le Wi-Fi tout seul, ou on tape
-    son adresse (A). 0 → on quitte. Renvoie True si la licence est bonne."""
+    """Licence HORS LIGNE : la clé donnée par l'admin EST la licence (un jeton signé).
+    Déjà activé sur ce PC → on passe direct. Sinon on demande la clé, on la vérifie
+    sur place (aucun réseau) et on la garde. 0 → on quitte. True si la licence est bonne."""
     ok, info = licence.etat_local()
     if ok:
         licence.demarrer_suivi()
         return True
     _vider_clavier()
-    if info in ("hors_ligne", "horloge"):
-        r = _ecran_reconnexion(info)
-        if r is True:
-            licence.demarrer_suivi()
-            return True
-        if r is False:
-            return False
-        info = r                                         # coupée entre-temps (supprimée, bloquée…)
-    message = {"autre_pc": "La licence enregistrée n'est pas pour ce PC : il faut une nouvelle clé.",
-               "jeton": ""}.get(info, licence.ERREURS.get(info, ""))
-    adresse = None
-    ex = licence.marque.M["prefixe"] + "-XXXXX-XXXXX-XXXXX-XXXX"
+    message = "" if info == "aucune" else licence.ERREURS.get(info, "")
     while True:
         _ecran_activation_titre()
-        _par("Colle la clé de licence que l'admin t'a donnée.", C_TEXTE)
-        _par("Format : " + ex + "  ·  1 clé = 1 PC", C_DISCRET)
-        _ecrire()
+        _par("Colle la clé de licence que l'admin t'a donnée, puis Entrée.", C_TEXTE)
         _par(licence.VIE_PRIVEE, C_DISCRET)
-        if adresse:
-            _ecrire("  " + C_DISCRET + "Panel : " + C_TEXTE + adresse)
-        _par("[A] taper l'adresse du panel   ·   0 = quitter", C_DISCRET)
+        _par("1 clé = 1 PC   ·   0 = quitter", C_DISCRET)
         if message:
             _ecrire()
             _par(message, C_DANGER)
@@ -1499,72 +1482,19 @@ def ecran_licence():
         bas = rep_.lower().strip()
         if bas in ("0", "q", "quitter", "exit"):
             return False
-        if bas == "a":
-            adresse = _demander("Adresse du panel (ex : 192.168.1.20 ou 192.168.1.20:8765)").strip() or None
-            message = ""
-            continue
-        if "@" in rep_:                                  # « CLÉ@adresse » collé d'un coup
-            rep_, adresse = rep_.split("@", 1)
-            adresse = adresse.strip() or None
         if not licence.normaliser(rep_):
             message = licence.ERREURS["format"] if rep_.strip() else ""
             continue
-        _ecrire()
-        _ecrire("  " + C_DISCRET + "Connexion au panel de l'admin…")
-        ok, r = licence.activer(rep_, adresse)
+        ok, r = licence.activer(rep_)
         if not ok:
             message = licence.ERREURS.get(r, r)
-            if r == "injoignable":
-                message += "  [A] pour taper son adresse."
             continue
         _ecran_activation_titre("ACTIVÉ")
         _par("✔ " + licence.marque.NOM + " est activé sur ce PC. hello, friend.", C_OK + ui.GRAS)
-        _ecrire("  " + C_TEXTE + ui.GRAS + licence.texte_fin(r) + C_DISCRET + "  ·  clé : " + r["cle"])
-        _par("Hors ligne, l'outil marche encore " + licence.compte(
-            (r.get("hl") or 0) - (r.get("emis") or 0)) + " sans revoir le panel, puis il se coupe.", C_DISCRET)
+        _par(licence.texte_fin(r), C_TEXTE + ui.GRAS)
         licence.demarrer_suivi()
-        time.sleep(2.2)
+        time.sleep(2.0)
         return True
-
-
-def _ecran_reconnexion(raison):
-    """Compteur hors ligne à zéro : l'outil ne démarre plus tant qu'il n'a pas revu le
-    panel. → True (reconnecté), False (quitter) ou un code de coupure (supprimée…)."""
-    adresse = None
-    message = licence.ERREURS.get(raison, "")
-    while True:
-        _ecran_activation_titre("RECONNEXION")
-        _par("Le compte à rebours hors ligne est arrivé à zéro.", C_DANGER + ui.GRAS)
-        _par("Pour continuer, l'outil doit revoir le panel de l'admin (même Wi-Fi, ou son adresse).", C_TEXTE)
-        _ecrire()
-        if adresse:
-            _ecrire("  " + C_DISCRET + "Panel : " + C_TEXTE + adresse)
-        _par("[Entrée] réessayer   ·   [A] taper l'adresse du panel   ·   0 = quitter", C_DISCRET)
-        if message:
-            _ecrire()
-            _par(message, C_DANGER)
-        rep_ = _demander("Ton choix").lower().strip()
-        if rep_ in ("0", "q", "quitter", "exit"):
-            return False
-        if rep_ == "a":
-            adresse = _demander("Adresse du panel (ex : 192.168.1.20 ou 192.168.1.20:8765)").strip() or None
-            if not adresse:
-                continue
-            d = licence.lire_fichier()                   # on la retient pour les prochaines fois
-            d["panels"] = [adresse] + [x for x in d.get("panels", []) if x != adresse]
-            licence.ecrire_fichier(d)
-        _ecrire()
-        _ecrire("  " + C_DISCRET + "Recherche du panel…")
-        r = licence.verifier_en_ligne(chercher=True, timeout=3.0)
-        if r == "ok":
-            ok, info = licence.etat_local()
-            if ok:
-                return True
-            r = info
-        if r in ("supprimee", "bloquee", "expiree", "autre_pc"):
-            licence.ETAT.update(bloquee=False, message="")
-            return r
-        message = licence.ERREURS["injoignable"] if r == "hors_ligne" else licence.ERREURS.get(r, r)
 
 
 def licence_coupee():

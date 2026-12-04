@@ -1,95 +1,48 @@
-"""Licences de l'outil (côté client) — clés données par l'admin, signées, 1 clé = 1 PC.
+"""Licences de l'outil (côté client) — HORS LIGNE.
 
-Comment ça marche :
+La clé que l'admin te donne EST la licence : un petit jeton signé (Ed25519) qui
+contient le pass et sa date de fin. L'outil la vérifie DIRECTEMENT sur ton PC,
+avec la clé publique de l'admin embarquée dans l'outil. Aucun réseau, aucun
+serveur : rien n'est envoyé nulle part, et ton PC marche même sans Internet.
+
   1. L'admin crée une clé dans son PANEL (durée au choix) et te la donne.
-  2. Au premier lancement, l'outil envoie la clé au panel (sur le même Wi-Fi, il le
-     trouve tout seul ; sinon on tape son adresse). Le panel lie la clé à CE PC et
-     renvoie un JETON SIGNÉ (Ed25519) : clé, PC, date de fin.
-  3. L'outil garde ce jeton. Il le vérifie avec la clé publique : impossible d'en
-     fabriquer un faux sans la clé privée de l'admin.
-  4. Ensuite l'outil se signale au panel toutes les 15 s : l'admin le voit « en ligne »,
-     et une clé bloquée / supprimée / libérée est coupée en quelques secondes.
-  5. Sans contact avec le panel (hors réseau, panel éteint), un COMPTE À REBOURS tourne
-     (délai réglé par l'admin, 24 h par défaut). À zéro, l'outil s'arrête et ne se
-     relance plus tant qu'il n'a pas revu le panel. Chaque contact remet le compteur à neuf.
+  2. Tu la colles au premier lancement. L'outil vérifie la signature, lie la
+     licence à CE PC, et la garde.
+  3. Tant que le pass n'est pas fini, l'outil marche. À la fin du pass, il
+     s'arrête et demande une nouvelle clé.
 
-Ce qui est envoyé au panel : la clé, une EMPREINTE ANONYME du PC (un hachage, pas son
-nom) et la version. Rien d'autre.
-
-Le jeton et la clé sont gardés dans %LOCALAPPDATA%\\<marque>\\licence.json.
+La licence est gardée dans %LOCALAPPDATA%\\<marque>\\licence.json.
+Impossible d'en fabriquer une fausse sans la clé PRIVÉE de l'admin (jamais livrée).
 """
 import base64
 import hashlib
 import json
 import os
-import secrets
-import socket
 import threading
 import time
-import urllib.request
 
 import chemins
 import ed25519_pur as ed
 import marque
 
 VERSION = "2026.12"
-ALPHA = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"   # 32 caractères, sans I, O, 0, 1 (pas de confusion)
-PORT_DEFAUT = 8765                            # le panel (HTTP) ; la découverte Wi-Fi = PORT + 1
-DECOUVERTE = b"X4LT?PANEL"
-INTERVALLE_SUIVI = 15                         # secondes entre deux signalements au panel
-HORS_LIGNE_DEFAUT = 24 * 3600                 # compteur hors ligne (réglable dans le panel)
 
-VIE_PRIVEE = ("La clé est vérifiée par le panel de l'admin : seules la clé, une empreinte "
-              "anonyme du PC et la version sont envoyées.")
+VIE_PRIVEE = ("Ta clé est vérifiée directement sur ton PC, sans Internet : "
+              "rien n'est envoyé nulle part.")
 
 ERREURS = {
-    "inconnue": "Cette clé n'existe pas sur le panel.",
-    "supprimee": "Cette licence a été supprimée par l'admin.",
-    "hors_ligne": "Pas de contact avec le panel depuis trop longtemps : connecte-toi au même "
-                  "réseau que l'admin (ou demande-lui d'allumer le panel), puis relance.",
     "pass_fini": "Ton pass est terminé. Demande une nouvelle clé à l'admin.",
-    "horloge": "L'heure du PC a été reculée : reconnecte-toi au panel pour continuer.",
-    "bloquee": "Cette clé a été bloquée par l'admin.",
-    "expiree": "Cette clé a expiré. Demande une nouvelle clé à l'admin.",
-    "autre_pc": "Cette clé est liée à un autre PC (1 clé = 1 PC). "
-                "Demande une nouvelle clé à l'admin, ou qu'il libère l'ancien PC.",
+    "expiree": "Ta clé a expiré. Demande une nouvelle clé à l'admin.",
+    "horloge": "L'heure du PC a été reculée. Remets l'heure à jour, puis relance.",
+    "autre_pc": "Cette licence est installée sur un autre PC (1 clé = 1 PC).",
     "mauvaise_marque": "Cette clé est pour un autre outil.",
-    "format": "Clé mal tapée (vérifie les lettres et les tirets).",
-    "trop_de_requetes": "Trop d'essais : attends une minute.",
-    "injoignable": "Le panel de l'admin ne répond pas (allumé ? même Wi-Fi ? bonne adresse ?).",
-    "jeton": "Réponse du panel invalide (mauvaise clé publique ?).",
+    "format": "Clé invalide : recopie-la en ENTIER, sans rien oublier.",
+    "jeton": "Clé non reconnue (elle n'a pas été signée par ce panel).",
+    "aucune": "",
 }
 
 
-# ------------------------------------------------------------------ format des clés
-def _checksum(prefixe, coeur):
-    h = hashlib.sha256(("licence::" + prefixe + "::" + coeur).encode("ascii")).digest()
-    return "".join(ALPHA[b % 32] for b in h[:4])
-
-
-def generer_cle(prefixe=None):
-    """PREFIXE-XXXXX-XXXXX-XXXXX-CCCC (75 bits d'aléa + 4 caractères de contrôle)."""
-    prefixe = prefixe or marque.M["prefixe"]
-    coeur = "".join(secrets.choice(ALPHA) for _ in range(15))
-    return "-".join((prefixe, coeur[:5], coeur[5:10], coeur[10:], _checksum(prefixe, coeur)))
-
-
-def normaliser(cle):
-    """Forme propre PREFIXE-XXXXX-XXXXX-XXXXX-CCCC, ou None si ce n'est pas une clé."""
-    c = "".join((cle or "").upper().split()).replace("-", "").replace("_", "")
-    for prefixe in sorted({m["prefixe"] for m in marque.MARQUES.values()}):
-        if c.startswith(prefixe) and len(c) == len(prefixe) + 19:
-            coeur, chk = c[len(prefixe):len(prefixe) + 15], c[len(prefixe) + 15:]
-            if all(ch in ALPHA for ch in coeur + chk) and chk == _checksum(prefixe, coeur):
-                return "-".join((prefixe, coeur[:5], coeur[5:10], coeur[10:], chk))
-    return None
-
-
-def prefixe_de(cle):
-    return (cle or "").split("-")[0]
-
-
-# ------------------------------------------------------------------ jetons signés
+# ------------------------------------------------------------------ jetons signés (Ed25519)
 def _b64(b):
     return base64.urlsafe_b64encode(b).decode("ascii").rstrip("=")
 
@@ -132,6 +85,42 @@ def _jeton_lire(jeton, public):
         return None
 
 
+# ------------------------------------------------------------------ la clé-licence
+PREFIXES = sorted({m["prefixe"] for m in marque.MARQUES.values()})
+
+
+def _jeton_de_cle(cle):
+    """Extrait le jeton « corps.signature » d'une clé-licence (avec ou sans préfixe
+    de marque, quels que soient les espaces / retours à la ligne), ou None."""
+    s = "".join((cle or "").split())
+    haut = s.upper()
+    for pre in PREFIXES:
+        coupe = False
+        for sep in (".", "-", ":"):
+            if haut.startswith(pre + sep):
+                s, coupe = s[len(pre) + 1:], True
+                break
+        if coupe:
+            break
+    return s if (s.count(".") == 1 and all(s.split("."))) else None
+
+
+def normaliser(cle):
+    """La clé « propre » (préfixe.jeton) si elle a la bonne FORME, sinon None.
+    (La signature, elle, est vérifiée au moment de l'activation.)"""
+    j = _jeton_de_cle(cle)
+    return (marque.M["prefixe"] + "." + j) if j else None
+
+
+def prefixe_de(cle):
+    return (cle or "").replace(".", "-").split("-")[0]
+
+
+def fabriquer_cle(contenu, secret, prefixe=None):
+    """Côté admin : une clé-licence = préfixe de marque + jeton signé."""
+    return (prefixe or marque.M["prefixe"]) + "." + jeton_signer(contenu, secret)
+
+
 # ------------------------------------------------------------------ ce PC, la config
 def empreinte_pc():
     """Un hachage anonyme qui identifie CE PC (jamais son nom). Windows : MachineGuid."""
@@ -159,7 +148,8 @@ _ICI = os.path.dirname(os.path.abspath(__file__))
 
 
 def config():
-    """config_licence.json : la clé publique du panel et ses adresses connues."""
+    """config_licence.json (à côté de l'outil) : la clé PUBLIQUE de l'admin, qui sert à
+    vérifier les clés-licences. Elle n'est pas secrète."""
     try:
         with open(chemins.a_cote(_ICI, "config_licence.json"), encoding="utf-8") as f:
             c = json.load(f)
@@ -169,9 +159,7 @@ def config():
         pub = bytes.fromhex(c.get("cle_publique", ""))
     except ValueError:
         pub = b""
-    panels = [str(a) for a in c.get("panels", []) if isinstance(a, str)]
-    return {"public": pub if len(pub) == 32 else b"", "panels": panels,
-            "port": int(c.get("port", PORT_DEFAUT) or PORT_DEFAUT)}
+    return {"public": pub if len(pub) == 32 else b""}
 
 
 def _fichier(marque_id=None):
@@ -212,30 +200,29 @@ ETAT = {"bloquee": False, "message": "", "en_ligne": False}
 
 
 def etat_local():
-    """(True, contenu du jeton) si ce PC a une licence valide (signée, pour CE PC, pas
-    expirée), sinon (False, raison). Ne contacte personne."""
-    cfg = config()
+    """(True, contenu) si CE PC a une licence valide (signée par l'admin, pour CE PC,
+    pas expirée), sinon (False, raison). Ne contacte jamais personne."""
     d = lire_fichier()
-    if not d.get("jeton"):
-        return False, d.get("coupee") if d.get("coupee") in ERREURS else "aucune"
-    if not cfg["public"]:
+    jeton = d.get("jeton")
+    if not jeton:
+        return False, "aucune"
+    pub = config()["public"]
+    if not pub:
         return False, "jeton"
-    c = jeton_lire(d["jeton"], cfg["public"])
-    if not c:
+    c = jeton_lire(jeton, pub)
+    if not c or c.get("marque") != marque.ID:
         return False, "jeton"
-    if c.get("pc") != empreinte_pc() or c.get("marque") != marque.ID:
+    if d.get("pc") != empreinte_pc():
         return False, "autre_pc"
     fin = c.get("fin") or 0
     if fin and time.time() > fin:
         return False, "expiree"
-    if time.time() > (c.get("hl") or 0):              # compteur hors ligne arrivé à zéro
-        return False, "hors_ligne"
-    if time.time() + 600 < max(c.get("emis") or 0, d.get("horloge") or 0):
-        return False, "horloge"                        # l'horloge du PC a été reculée
+    if time.time() + 600 < (d.get("horloge") or 0):      # l'horloge du PC a été reculée
+        return False, "horloge"
     return True, c
 
 
-# ------------------------------------------------------------------ les « pass » et les comptes à rebours
+# ------------------------------------------------------------------ les « pass »
 def nom_pass(duree):
     """0 → « Pass à vie » ; 86400 → « Pass 24 heures » ; 7 j → « Pass 7 jours » …"""
     d = int(duree or 0)
@@ -277,182 +264,32 @@ def texte_fin(c):
 
 
 def statut_texte():
-    """La ligne d'état EN DIRECT (menu) : le pass, le temps qui reste, et hors ligne le
-    compte à rebours avant coupure. Vide s'il n'y a pas de licence valable."""
+    """La ligne d'état EN DIRECT (menu) : le pass et le temps qui reste. Vide s'il n'y
+    a pas de licence valable."""
     ok, c = etat_local()
-    if not ok:
-        return ""
-    s = texte_fin(c)
-    if not ETAT["en_ligne"]:
-        s += f" · hors ligne : coupure dans {compte((c.get('hl') or 0) - time.time())}"
-    return s
+    return texte_fin(c) if ok else ""
 
 
-# ------------------------------------------------------------------ réseau
-def _url(adresse, chemin):
-    """URL de la requête. Accepte http(s)://domaine (tunnel Cloudflare / VPS),
-    « ip:port » ou « ip » seule (réseau local → http sur le port du panel)."""
-    a = adresse.strip().rstrip("/")
-    if a.startswith("http://") or a.startswith("https://"):
-        return a + chemin
-    if ":" not in a:
-        a = f"{a}:{config()['port']}"
-    return f"http://{a}{chemin}"
-
-
-def _poster(adresse, chemin, donnees, timeout=4.0):
-    req = urllib.request.Request(_url(adresse, chemin),
-                                 data=json.dumps(donnees).encode("utf-8"),
-                                 headers={"Content-Type": "application/json"}, method="POST")
-    ouvreur = urllib.request.build_opener(urllib.request.ProxyHandler({}))   # pas de proxy
-    with ouvreur.open(req, timeout=timeout) as r:
-        rep = json.loads(r.read(65536).decode("utf-8"))
-    return rep if isinstance(rep, dict) else {}
-
-
-def _ips_locales():
-    ips = set()
-    try:
-        s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-        s.connect(("10.255.255.255", 1))           # aucun paquet envoyé : juste l'interface
-        ips.add(s.getsockname()[0])
-        s.close()
-    except OSError:
-        pass
-    try:
-        for i in socket.getaddrinfo(socket.gethostname(), None, socket.AF_INET):
-            ips.add(i[4][0])
-    except OSError:
-        pass
-    return [ip for ip in ips if not ip.startswith("127.")]
-
-
-def decouvrir_panel(timeout=1.2):
-    """Cherche le panel sur le réseau local (même Wi-Fi) : un petit message diffusé,
-    le panel répond avec son port. → ["192.168.1.20:8765", ...]"""
-    trouves = []
-    port_d = config()["port"] + 1
-    try:
-        s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-        s.setsockopt(socket.SOL_SOCKET, socket.SO_BROADCAST, 1)
-        s.settimeout(0.25)
-        cibles = {"255.255.255.255"}
-        for ip in _ips_locales():
-            cibles.add(".".join(ip.split(".")[:3]) + ".255")
-        for c in cibles:
-            try:
-                s.sendto(DECOUVERTE, (c, port_d))
-            except OSError:
-                pass
-        fin = time.time() + timeout
-        while time.time() < fin:
-            try:
-                data, (ip, _) = s.recvfrom(512)
-            except socket.timeout:
-                continue
-            except OSError:
-                break
-            try:
-                rep = json.loads(data.decode("utf-8"))
-                a = f"{ip}:{int(rep['port'])}"
-                if rep.get("panel") == "x4lt" and a not in trouves:
-                    trouves.append(a)
-            except Exception:
-                pass
-        s.close()
-    except OSError:
-        pass
-    return trouves
-
-
-def _adresses(adresse=None, chercher=True):
-    vues = []
-    for a in ([adresse] if adresse else []) + lire_fichier().get("panels", []) + config()["panels"]:
-        if a and a not in vues:
-            vues.append(a)
-    if chercher:
-        for a in decouvrir_panel():
-            if a not in vues:
-                vues.append(a)
-    loc = f"127.0.0.1:{config()['port']}"            # dernier recours : le panel sur CE PC
-    if loc not in vues:
-        vues.append(loc)
-    return vues
-
-
-def _demande(chemin, donnees, adresse=None, chercher=True, timeout=4.0):
-    """Essaie chaque adresse connue du panel → (adresse, réponse) ou (None, None)."""
-    for a in _adresses(adresse, chercher):
-        try:
-            return a, _poster(a, chemin, donnees, timeout)
-        except Exception:
-            continue
-    return None, None
-
-
-def _refus_prouve(rep, cle):
-    """Un refus qui COUPE la licence doit être signé par le panel (sinon n'importe quel
-    appareil du réseau pourrait couper les autres) : preuve = jeton {cle, pc, erreur, t}."""
-    cfg = config()
-    p = jeton_lire(rep.get("preuve", ""), cfg["public"]) if cfg["public"] else None
-    return bool(p and p.get("cle") == cle and p.get("pc") == empreinte_pc()
-                and p.get("erreur") == rep.get("erreur") and abs(time.time() - (p.get("t") or 0)) < 900)
-
-
-def _accepter(adresse, rep, cle):
-    """Vérifie le jeton reçu et l'enregistre. → (True, contenu) ou (False, code)."""
-    cfg = config()
-    c = jeton_lire(rep.get("jeton", ""), cfg["public"]) if cfg["public"] else None
-    if not c or c.get("cle") != cle or c.get("pc") != empreinte_pc() or c.get("marque") != marque.ID:
-        return False, "jeton"
-    panels = [adresse] + [a for a in c.get("panels", []) if isinstance(a, str) and a != adresse]
-    ecrire_fichier({"cle": cle, "jeton": rep["jeton"], "panels": panels[:6], "horloge": int(time.time())})
-    return True, c
-
-
-def activer(cle, adresse=None):
-    """Active la clé sur CE PC. → (True, contenu du jeton) ou (False, code d'erreur)."""
-    propre = normaliser(cle)
-    if not propre:
+# ------------------------------------------------------------------ activation (locale)
+def activer(cle, adresse=None):                 # adresse : ignorée (il n'y a plus de réseau)
+    """Installe la clé-licence sur CE PC, après vérification LOCALE de la signature.
+    → (True, contenu) ou (False, code d'erreur)."""
+    jeton = _jeton_de_cle(cle)
+    if not jeton:
         return False, "format"
-    if prefixe_de(propre) != marque.M["prefixe"]:
+    pub = config()["public"]
+    if not pub:
+        return False, "jeton"
+    c = jeton_lire(jeton, pub)
+    if not c:
+        return False, "jeton"
+    if c.get("marque") != marque.ID:
         return False, "mauvaise_marque"
-    a, rep = _demande("/api/activer", {"cle": propre, "pc": empreinte_pc(), "version": VERSION,
-                                       "marque": marque.ID}, adresse)
-    if rep is None:
-        return False, "injoignable"
-    if not rep.get("ok"):
-        return False, str(rep.get("erreur", "inconnue"))
-    return _accepter(a, rep, propre)
-
-
-def verifier_en_ligne(chercher=False, timeout=2.5):
-    """Se signale au panel (s'il répond) et récupère un jeton frais.
-    → "ok", "hors_ligne" ou un code d'erreur (bloquee, expiree, autre_pc, inconnue…)."""
-    d = lire_fichier()
-    cle = d.get("cle")
-    if not cle:
-        return "aucune"
-    a, rep = _demande("/api/verifier", {"cle": cle, "pc": empreinte_pc(), "version": VERSION,
-                                        "marque": marque.ID}, chercher=chercher, timeout=timeout)
-    if rep is None:
-        ETAT["en_ligne"] = False
-        return "hors_ligne"
-    if rep.get("ok"):
-        ok, _ = _accepter(a, rep, cle)
-        ETAT["en_ligne"] = ok
-        return "ok" if ok else "jeton"
-    code = str(rep.get("erreur", "inconnue"))
-    if code in ("bloquee", "expiree", "inconnue", "autre_pc"):
-        if not _refus_prouve(rep, cle):              # refus non signé : on l'ignore
-            ETAT["en_ligne"] = False
-            return "hors_ligne"
-        ETAT["en_ligne"] = True
-        if code == "inconnue":
-            code = "supprimee"                       # elle existait : l'admin l'a supprimée
-        ecrire_fichier({"cle": cle, "panels": d.get("panels", []), "coupee": code})  # plus de jeton
-        couper(code)
-    return code
+    fin = c.get("fin") or 0
+    if fin and time.time() > fin:
+        return False, "expiree"
+    ecrire_fichier({"jeton": jeton, "pc": empreinte_pc(), "horloge": int(time.time())})
+    return True, c
 
 
 def couper(code):
@@ -462,11 +299,11 @@ def couper(code):
 
 
 def surveiller_local():
-    """Pass terminé ou compteur hors ligne à zéro pendant que l'outil tourne → coupure."""
+    """Pass terminé (ou horloge reculée) pendant que l'outil tourne → coupure."""
     if ETAT["bloquee"]:
         return
     ok, info = etat_local()
-    if not ok and info in ("expiree", "hors_ligne", "horloge"):
+    if not ok and info in ("expiree", "horloge"):
         couper("pass_fini" if info == "expiree" else info)
 
 
@@ -480,16 +317,11 @@ def noter_horloge():
 
 
 def demarrer_suivi():
-    """En arrière-plan : se signale au panel toutes les 15 s, et surveille chaque seconde
-    la fin du pass et le compteur hors ligne."""
+    """En arrière-plan : surveille chaque seconde la fin du pass et l'heure du PC.
+    Aucun réseau : tout est local."""
     def boucle():
         while True:
-            try:
-                verifier_en_ligne()
-            except Exception:
-                pass
             noter_horloge()
-            for _ in range(INTERVALLE_SUIVI):
-                surveiller_local()
-                time.sleep(1)
+            surveiller_local()
+            time.sleep(1)
     threading.Thread(target=boucle, name="licence-suivi", daemon=True).start()

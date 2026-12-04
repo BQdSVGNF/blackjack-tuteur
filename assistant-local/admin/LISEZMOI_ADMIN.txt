@@ -1,58 +1,48 @@
-X4LT · PANEL ADMIN — les licences de fsociety et X4LT
-=====================================================
+X4LT · PANEL ADMIN — les licences (HORS LIGNE)
+==============================================
 
-!! Ce dossier contient TA CLÉ PRIVÉE (donnees\cle_privee.txt). C'est elle qui signe les
-!! licences. Ne donne JAMAIS ce dossier ni ce fichier à personne. Garde une copie sur une clé USB.
+!! Ce dossier contient TA CLE PRIVEE (donnees\cle_privee.txt). C'est elle qui SIGNE les
+!! licences. Ne donne JAMAIS ce dossier ni ce fichier a personne. Garde-en une copie sur
+!! une cle USB : si tu la perds, tu ne peux plus creer de cles qui marchent sur les outils
+!! deja distribues.
 
-Lancer : double-clic sur lancer_panel.bat (il faut Python, comme pour l'outil).
+Lancer : double-clic sur lancer_panel.bat (il faut Python).
 
-La première fois, Windows demande « Autoriser Python sur les réseaux privés ? » → Autoriser.
-(Sinon les PC du Wi-Fi ne peuvent pas joindre le panel.) Le Wi-Fi doit être en réseau « Privé ».
+COMMENT CA MARCHE (c'est simple)
+  - Une CLE que tu crees EST la licence : un petit code signe qui contient le pass et sa
+    date de fin. Tu l'envoies a la personne, elle la colle dans l'outil.
+  - L'outil verifie la cle TOUT SEUL sur le PC de la personne, avec ta cle PUBLIQUE
+    (deja a l'interieur de l'outil). AUCUN serveur, AUCUNE adresse, ton PC n'a pas besoin
+    de rester allume, et rien n'est envoye nulle part. C'est anonyme.
+  - 1 cle = 1 PC : la cle se lie au premier PC qui l'active.
+  - Le temps du pass commence a la CREATION de la cle → cree-la au moment de la vente.
 
-CE QUE TU PEUX FAIRE
-  1  Créer une licence : fsociety ou X4LT, un PASS : Pass 24 heures / 7 jours / 30 jours /
-     90 jours / 1 an / à vie / personnalisé (ex : 30min, 12h, 3j, 45, 2an).
-     Le temps commence quand la personne ACTIVE la clé.
-     La clé est copiée dans le presse-papiers : colle-la à la personne.
-  2  Liste des licences : le pass, le temps qui RESTE (compte à rebours), en ligne / hors
-     ligne / pas activée / bloquée / expirée, et « coupé hors ligne dans » (voir plus bas).
-  3  En direct : pareil, rafraîchi chaque seconde. [B] = bloquer, [S] = supprimer.
-  4  Bloquer / débloquer : l'outil de la personne est coupé en 15 s max s'il est en ligne.
-  5  Prolonger : ajouter du temps (Pass 7 jours + 7 j = Pass 14 jours), ou passer à vie.
-  6  Libérer le PC : la même clé pourra être activée sur un autre PC (l'ancien est coupé).
-  7  Supprimer une licence : l'outil en ligne est coupé en 15 s max (même s'il est sur le
-     menu ou dans le multitool), et il ne peut plus se relancer.
-  8  Activer CE PC : une licence à vie pour toi, installée directement.
-  9  Préparer les zips à envoyer : met l'adresse de ton panel dans fsociety.zip et X4LT.zip
-     (dossier a_envoyer). C'est CES zips-là qu'il faut envoyer aux gens.
- 10  Réglages : port, adresse Internet, DÉLAI HORS LIGNE, nouvelle paire de clés.
+LE MENU
+  1  Creer une licence : choisis un pass (24h / 7j / 30j / 90j / 1 an / a vie / sur-mesure).
+     La cle est copiee dans le presse-papiers : colle-la a la personne (en entier !).
+  2  Mes licences : la liste de ce que tu as cree, avec le temps qui reste.
+  3  Revoir / renvoyer une cle : reaffiche une cle en entier (pour la renvoyer).
+  4  Supprimer de la liste : enleve une ligne de TA liste (voir l'avertissement plus bas).
+  5  Preparer les zips a envoyer : met ta cle PUBLIQUE dans X4LT.zip et X4LT_exe.zip
+     (dossier a_envoyer). A FAIRE UNE SEULE FOIS. Ensuite tu n'envoies QUE les cles.
+  6  Activer CE PC : une licence a vie pour toi, installee directement.
+  7  Nouvelle paire de cles : seulement si tu veux tout remettre a zero (voir plus bas).
 
-1 CLÉ = 1 PC
-  La clé se lie au premier PC qui l'active. Si quelqu'un copie l'outil (ou le fichier de
-  licence) sur un autre PC, ça ne marche pas : il lui faut une nouvelle clé (menu 1),
-  ou tu libères l'ancien PC (menu 6).
+LA GRANDE DIFFERENCE AVEC UN SYSTEME "EN LIGNE"
+  Comme tout se verifie hors ligne, une cle deja envoyee NE PEUT PAS etre annulee avant sa
+  date de fin. (Il n'y a pas de serveur pour dire "stop".)
+  → Donc : fais des pass COURTS (24h, 7j, 30j) et recree une cle a chaque renouvellement.
+    Comme ca, si quelqu'un abuse, il perd l'acces a la fin du pass, et tu ne lui en redonnes
+    pas. "Supprimer de la liste" (menu 4) n'enleve que la ligne chez toi, pas chez la personne.
 
-COMMENT LES OUTILS TROUVENT LE PANEL
-  · Même Wi-Fi : tout seuls (petit message sur le réseau local), rien à faire.
-  · Sinon : l'adresse mise dans les zips (menu 9), ou la personne tape l'adresse
-    (touche A sur l'écran d'activation), ou elle colle CLÉ@adresse.
-  · Depuis Internet (pas le même Wi-Fi) : ouvre le port TCP 8765 sur ta box vers ce PC,
-    et mets ton IP publique (ou un nom DynDNS) dans Réglages, puis refais le menu 9.
+DISTRIBUER L'OUTIL (a faire une fois)
+  1. Mets X4LT.zip et/ou X4LT_exe.zip dans le dossier "clients" a cote du panel.
+  2. Menu 5 (Preparer les zips) → les versions pretes apparaissent dans "a_envoyer".
+  3. Envoie CES zips-la (une seule fois). Les gens les installent.
+  4. Ensuite, pour chaque client : menu 1 → tu lui envoies juste la cle. Il la colle. Fini.
+  (Tu ne refais le menu 5 que si tu changes de cles — menu 7.)
 
-PANEL ÉTEINT / PERSONNE HORS RÉSEAU : LE COMPTE À REBOURS
-  Chaque outil se signale au panel toutes les 15 s. Sans contact (panel éteint, pas le même
-  réseau…), un compte à rebours tourne chez la personne (affiché dans son menu) :
-  24 h par défaut, réglable dans Réglages (de 10 min à 30 jours).
-  À zéro, l'outil s'arrête et NE SE RELANCE PLUS tant qu'il n'a pas revu le panel.
-  Dès qu'il revoit le panel, le compteur repart à neuf.
-  → Une licence supprimée ou bloquée pendant que la personne est hors réseau est coupée à
-    son prochain contact, ou au plus tard quand son compte à rebours arrive à zéro.
-  → Donc : allume le panel au moins une fois par « délai hors ligne », sinon TOUT LE MONDE
-    finit coupé (ta licence « Activer CE PC » n'a pas ce compteur).
-  Reculer l'horloge du PC ne rallonge rien (l'outil le détecte).
+1 CLE = 1 PC
+  La cle se lie au premier PC qui l'active. Sur un autre PC il faut une nouvelle cle.
 
-CE QUI EST ENVOYÉ PAR LES OUTILS
-  La clé, une empreinte anonyme du PC (un hachage, pas son nom) et la version. C'est tout.
-  Le panel ne garde ni adresse IP ni nom de PC.
-
-Les licences sont dans donnees\licences.json (sauvegarde-le aussi).
+Les licences que tu crees sont listees dans donnees\licences.json (sauvegarde-le aussi).
