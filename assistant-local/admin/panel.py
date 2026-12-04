@@ -108,7 +108,7 @@ class Base:
                 cle = L.generer_cle(prefixe)
             self.licences[cle] = {"marque": produit, "duree": int(duree_s), "note": note[:40],
                                   "cree": int(time.time()), "active_le": None, "fin": None,
-                                  "pc": None, "bloquee": False, "vu": None, "version": None, "ip": None}
+                                  "pc": None, "bloquee": False, "vu": None, "version": None}
             if hl:
                 self.licences[cle]["hl"] = int(hl)
             self.sauver()
@@ -185,7 +185,7 @@ class Base:
         return {"ok": False, "erreur": code, "preuve": preuve}
 
     # ------------------------------------------------------------------ demandes des outils
-    def demande(self, action, d, ip=""):
+    def demande(self, action, d):
         cle = L.normaliser(str(d.get("cle", "")))
         pc = str(d.get("pc", ""))[:64]
         if not cle or not pc:
@@ -196,10 +196,7 @@ class Base:
                 return self.refus(cle, pc, "inconnue")
             if str(d.get("marque", "")) != r["marque"]:
                 return {"ok": False, "erreur": "mauvaise_marque"}
-            if r["pc"] in (None, pc):                  # requête du bon PC : on note l'heure et l'IP
-                r["vu"] = int(time.time())
-                if ip:
-                    r["ip"] = ip[:45]                  # IP vue par le serveur (IPv4 ou IPv6)
+            r["vu"] = int(time.time()) if r["pc"] in (None, pc) else r["vu"]
             if r["bloquee"]:
                 return self.refus(cle, pc, "bloquee")
             if r["pc"] is None:
@@ -270,7 +267,7 @@ class Serveur:
                         raise ValueError
                 except (ValueError, UnicodeDecodeError):
                     return self._repondre(400, {"ok": False, "erreur": "format"})
-                self._repondre(200, base.demande(action, d, self.client_address[0]))
+                self._repondre(200, base.demande(action, d))
 
         try:
             self.http = ThreadingHTTPServer(("0.0.0.0", base.port()), H)
@@ -431,7 +428,7 @@ class Panel:
     # ------------------------------------------------------------------ choisir une licence
     def tableau(self, cles):
         print(f"  {GRIS}{'n°':>3}  {'clé':<29} {'outil':<8} {'pour':<12} {'pass':<15} {'reste':<15} "
-              f"{'statut':<11} {'coupé hors ligne dans':<22} {'contact':<12} adresse IP{B}")
+              f"{'statut':<11} {'coupé hors ligne dans':<22} contact{B}")
         for i, c in enumerate(cles, 1):
             r = self.base.licences[c]
             st = self.base.statut(c)
@@ -456,8 +453,7 @@ class Panel:
             print(f"  {BLANC}{i:>3}{B}  {BLANC}{c:<29}{B} {marque.MARQUES[r['marque']]['nom']:<8} "
                   f"{(r['note'] or '—')[:12]:<12} {_duree_texte(r['duree'])[:15]:<15} {c_reste}{t_reste:<15}{B} "
                   f"{COUL_STATUT.get(st, '')}{st:<11}{B} {c_hl}{t_hl:<22}{B} "
-                  f"{GRIS}{(_il_y_a(r['vu']) if r['pc'] else '—'):<12}{B} "
-                  f"{GRIS}{(r.get('ip') or '—')}{B}")
+                  f"{GRIS}{_il_y_a(r['vu']) if r['pc'] else '—'}{B}")
 
     def choisir(self, titre, filtre=None):
         cles = [c for c in sorted(self.base.licences, key=lambda k: -self.base.licences[k]["cree"])

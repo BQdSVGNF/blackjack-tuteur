@@ -120,21 +120,25 @@ Une fois un masque modifié, il faut le recopier dans `$MaskSrc` ou `$MadeByArt`
 - v3 : « made by » et logo réduits, F11 et redimensionnement sans bug, 33 outils Network/OSINT complets, chiffrement AES-256, chiffrements classiques.
 - Correctif v3 : 8 apostrophes typographiques remplacées. **Le prochain lancement sur le PC de l'utilisateur doit confirmer que le script démarre.**
 
-## 20. Décembre 2026 : connexion plus robuste + IP (voir les clients, masquer la sienne)
+## 20. Décembre 2026 : connexion plus robuste + anonymat (aucune IP nulle part)
 
-- **Connexion** : `licence._adresses()` ajoute `127.0.0.1:<port>` en dernier recours, donc
-  quand le panel et l'outil tournent sur LE MÊME PC, l'outil trouve le panel sans découverte
-  Wi-Fi ni pare-feu. (Sur deux PC : même Wi-Fi pour la découverte, sinon taper l'adresse [A],
-  et ouvrir le port côté pare-feu/box.)
-- **Voir l'IP des clients** : le serveur reçoit déjà l'IP de chaque requête ; `demande()` prend
-  `ip` et l'écrit dans la licence (`r["ip"]`, tronquée à 45 car.), `do_POST` passe
-  `self.client_address[0]`. Nouvelle colonne « adresse IP » dans le tableau. Le nom du PC n'est
-  toujours PAS stocké (seulement une empreinte anonyme) — légal : c'est l'opérateur qui voit les
-  connexions à SON serveur ; prévenir ses utilisateurs reste sa responsabilité (RGPD).
-- **Masquer MON IP** : `reglages["masquer_ip"]` (défaut **oui**). `_sans_ip()` → « ••••:8765 » ;
-  `Panel._adr_aff()` masque l'adresse du panel dans l'en-tête et « Préparer les zips » (les zips
-  contiennent quand même la VRAIE adresse). Réglages [4] bascule oui/non ; les clés passent [5].
-- Tests : `test_licences.py` 51/51 (l'IP est gardée, le nom du PC non).
+Choix de l'utilisateur : **anonyme / intraçable**. On ne garde et n'affiche AUCUNE IP, ni celle
+de l'admin, ni celle des clients. (Une 1re version affichait l'IP des clients ; retirée à sa
+demande — le serveur reçoit toujours l'IP au niveau réseau, mais le logiciel n'en garde rien.)
+
+- **Connexion** : `licence._adresses()` ajoute `127.0.0.1:<port>` en dernier recours → panel et
+  outil sur LE MÊME PC se connectent sans découverte Wi-Fi ni pare-feu. Sur deux PC : même Wi-Fi
+  (découverte UDP) ou adresse tapée [A]. **International (le but) : le panel doit être joignable
+  depuis Internet** → adresse publique/DynDNS dans Réglages [2] + port ouvert sur la box, ou un
+  VPS. Pour que l'IP de l'admin reste cachée des clients, utiliser un **nom de domaine / VPS**
+  (pas son IP perso en clair) : l'adresse va dans `config_licence.json` des zips.
+- **Aucune IP stockée** : `demande()` ne prend pas d'IP ; la base (`licences.json`) ne contient
+  ni IP ni nom de PC (seulement une empreinte anonyme du PC pour lier la clé à une machine).
+- **Masquer l'adresse du panel à l'écran** : `reglages["masquer_ip"]` (défaut **oui**).
+  `_sans_ip()` → « ••••:8765 » ; `Panel._adr_aff()` masque l'en-tête et « Préparer les zips »
+  (les zips contiennent quand même la VRAIE adresse, sinon les clients ne pourraient pas se
+  connecter). Réglages [4] bascule oui/non ; « nouvelles clés » passe en [5].
+- Tests : `test_licences.py` 51/51 (la base ne garde ni IP ni nom de PC).
 
 ## 19. Décembre 2026 : l'outil client en `.exe` (PyInstaller, cacher le code)
 
