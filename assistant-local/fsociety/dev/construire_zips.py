@@ -155,7 +155,7 @@ def zip_admin(chemin, secret, clients):
             p = os.path.join(adm, f)
             if os.path.isfile(p) and not f.endswith(".pyc"):
                 z.write(p, "X4LT_panel/" + f)
-        for f in ("licence.py", "ed25519_pur.py", "marque.py"):
+        for f in ("licence.py", "ed25519_pur.py", "marque.py", "chemins.py"):
             z.write(os.path.join(RACINE, f), "X4LT_panel/" + f)
         z.writestr("X4LT_panel/donnees/cle_privee.txt", secret.hex())
         for c in clients:
