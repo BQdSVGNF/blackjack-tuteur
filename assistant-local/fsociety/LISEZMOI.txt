@@ -82,3 +82,8 @@ THEMES (communs avec le menu fsociety)
 SI WINDOWS AFFICHE UN AVERTISSEMENT
   Fichier telecharge d'Internet : clic droit sur le .zip > Proprietes >
   cocher "Debloquer" > OK, puis extraire a nouveau.
+
+CACHER LE CODE (optionnel) : EN FAIRE UN .EXE
+  Pour livrer l'outil en .exe (le code n'est plus lisible, la licence plus dure
+  a enlever), va dans le dossier  faire_un_exe  (a cote de ce dossier) et suis
+  son LISEZMOI_EXE.txt : double-clic sur  construire_exe.bat  sur Windows.

@@ -24,13 +24,14 @@ import logo
 import licence
 import marque
 import pirate
+import chemins
 import optimisation as opt
 import coffre
 
 WINDOWS = os.name == "nt"
 NOM = marque.NOM                                 # « fsociety » ou « X4LT » (marque.json)
 X4LT = marque.ID == "x4lt"
-_SCRIPT = os.path.basename(os.path.abspath(__file__))
+_SCRIPT = os.path.basename(sys.executable) if chemins.gele() else os.path.basename(os.path.abspath(__file__))
 
 # ---------- Palette « pro » : bleu nuit + cyan glacé ----------
 C_TITRE = ui._txt(120, 220, 255)
@@ -850,7 +851,7 @@ def outils_recommandes():
 #  9. NETWORK & OSINT : le multitool PowerShell fsociety.ps1 (made by CLM)
 # =====================================================================
 
-_DOSSIER = os.path.dirname(os.path.abspath(__file__))
+_DOSSIER = chemins.ressource(os.path.dirname(os.path.abspath(__file__)))   # .ps1, optimiseur, site
 C_FSOC = ui._txt(235, 20, 45)                    # le rouge de fsociety
 _fsoc_intro_vue = False                          # l'intro (pluie + « made by CLM ») : 1re fois seulement
 

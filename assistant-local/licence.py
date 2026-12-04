@@ -28,6 +28,7 @@ import threading
 import time
 import urllib.request
 
+import chemins
 import ed25519_pur as ed
 import marque
 
@@ -154,14 +155,13 @@ def empreinte_pc():
     return hashlib.sha256(("x4lt-pc-v1::" + brut).encode("utf-8")).hexdigest()[:32]
 
 
-def _ici(nom):
-    return os.path.join(os.path.dirname(os.path.abspath(__file__)), nom)
+_ICI = os.path.dirname(os.path.abspath(__file__))
 
 
 def config():
     """config_licence.json : la clé publique du panel et ses adresses connues."""
     try:
-        with open(_ici("config_licence.json"), encoding="utf-8") as f:
+        with open(chemins.a_cote(_ICI, "config_licence.json"), encoding="utf-8") as f:
             c = json.load(f)
     except (OSError, ValueError):
         c = {}

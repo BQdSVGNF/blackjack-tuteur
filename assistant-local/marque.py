@@ -6,6 +6,10 @@ qui fabrique les zips met le bon marque.json dans chaque zip : même code, deux 
 import json
 import os
 
+import chemins
+
+_ICI = os.path.dirname(os.path.abspath(__file__))
+
 MARQUES = {
     "fsociety": {
         "id": "fsociety",
@@ -31,8 +35,7 @@ MARQUES = {
 def _charger():
     m = dict(MARQUES["fsociety"])
     try:
-        with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "marque.json"),
-                  encoding="utf-8") as f:
+        with open(chemins.ressource(_ICI, "marque.json"), encoding="utf-8") as f:
             lu = json.load(f)
         base = MARQUES.get(str(lu.get("id", "")).lower())
         if base:

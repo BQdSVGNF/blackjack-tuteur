@@ -16,6 +16,7 @@ import random
 import struct
 import zlib
 
+import chemins
 import marque
 
 _ICI = os.path.dirname(os.path.abspath(__file__))
@@ -27,7 +28,7 @@ def _carte():
     global _CARTE
     if _CARTE is None:
         try:
-            with open(os.path.join(_ICI, marque.M["logo"]), "rb") as f:
+            with open(chemins.ressource(_ICI, marque.M["logo"]), "rb") as f:
                 brut = f.read()
             if brut[:4] != b"FSL1":
                 raise ValueError("format")

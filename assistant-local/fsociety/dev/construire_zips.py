@@ -142,6 +142,8 @@ def zip_client(marque_id, chemin, public_hex):
             b = io.BytesIO()
             src.crop((235, 15, 860, 640)).resize((480, 480), Image.LANCZOS).save(b, "PNG", optimize=True)
             z.writestr("site/x4lt.png", b.getvalue())
+        for f in ("construire_exe.py", "construire_exe.bat", "LISEZMOI_EXE.txt"):   # pour faire un .exe
+            z.writestr("faire_un_exe/" + f, open(os.path.join(ICI, f), "rb").read())   # neutres (sans marque)
         z.writestr("marque.json", json.dumps({"id": marque_id}))
         z.writestr("config_licence.json", config_licence(public_hex))
 

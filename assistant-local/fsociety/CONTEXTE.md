@@ -120,6 +120,35 @@ Une fois un masque modifié, il faut le recopier dans `$MaskSrc` ou `$MadeByArt`
 - v3 : « made by » et logo réduits, F11 et redimensionnement sans bug, 33 outils Network/OSINT complets, chiffrement AES-256, chiffrements classiques.
 - Correctif v3 : 8 apostrophes typographiques remplacées. **Le prochain lancement sur le PC de l'utilisateur doit confirmer que le script démarre.**
 
+## 19. Décembre 2026 : l'outil client en `.exe` (PyInstaller, cacher le code)
+
+**But** : par défaut l'outil est en Python ; quelqu'un qui sait lire le code peut enlever le
+contrôle de licence. Le `.exe` cache le code et décourage la grande majorité (un expert peut
+toujours y arriver — aucun logiciel installé sur un PC tiers n'est incrackable).
+
+- `chemins.py` (nouveau) : `gele()` = `sys.frozen` ; `ressource(base_py, …)` → `_MEIPASS` en
+  gelé, sinon le dossier du module (comportement dev **identique** à avant) ; `a_cote(base_py, …)`
+  → le dossier du `.exe` en gelé, sinon le dossier du module. Chaque module passe SON dossier.
+  Fichiers EMBARQUÉS (lecture seule) via `ressource` : `marque.json` (marque.py), `logo_*.bin`
+  (logo.py), `pirate_*.bin` (pirate.py), et le `fsociety.py`/`X4LT.py` lit son nom de script via
+  `chemins.gele()`. Fichier GARDÉ À CÔTÉ via `a_cote` : `config_licence.json` (licence.py) —
+  pour que le panel « Préparer les zips » puisse encore changer l'adresse **sans refaire l'exe**.
+- `dev/construire_exe.py` : un seul `.exe` (`PyInstaller --onefile --console`, `--add-data` pour
+  marque.json, les `.bin`, les dossiers marque/optimiseur/site, `--icon` le `.ico`). **Neutre, sans
+  nom de marque écrit en dur** : `trouver_source()` déduit la marque du dossier qui contient son
+  propre `.ps1` (donc le même fichier passe la vérification anti-« fsoc » du zip X4LT). Copie
+  `config_licence.json` à côté de l'exe et écrit `lancer_<nom>.bat` (plein écran `wt.exe -F`).
+- `dev/construire_exe.bat` + `dev/LISEZMOI_EXE.txt` : installent PyInstaller au besoin et lancent
+  le build sur Windows. `construire_zips.py` met ces 3 fichiers **à l'identique** (neutres) dans
+  `faire_un_exe/` des deux zips clients → l'admin double-clique sur `construire_exe.bat` sur
+  Windows pour obtenir `X4LT.exe` + `config_licence.json` + `lancer_X4LT.bat` à envoyer ensemble.
+- Caveats (dans LISEZMOI_EXE.txt) : build **sur Windows** ; SmartScreen (non signé) → « Exécuter
+  quand même » ; antivirus parfois méfiant des exe PyInstaller (fausse alerte) → `--dossier` ou
+  exception ; démarrage onefile un peu plus lent. Le `.ps1` reste sans contrôle de licence.
+- Validé ici (venv py3.12 + PyInstaller 6.22) : zips OK (vérif passe), exe X4LT construit via le
+  builder du zip, toutes les ressources embarquées, démarre sur l'écran ACTIVATION sans erreur ;
+  `test_licences.py` 50/50 (chemins.py n'a rien cassé en mode dev).
+
 ## 18. Décembre 2026 : pass, coupure en direct, compteur hors ligne, œil 60 i/s, zips propres
 
 **Licences (licence.py / admin/panel.py)**

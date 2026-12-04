@@ -10,6 +10,8 @@ import random
 import struct
 import zlib
 
+import chemins
+
 _ICI = os.path.dirname(os.path.abspath(__file__))
 _IMG = None
 _CACHE = {}
@@ -22,7 +24,7 @@ def _image():
     global _IMG
     if _IMG is None:
         try:
-            with open(os.path.join(_ICI, "pirate_x4lt.bin"), "rb") as f:
+            with open(chemins.ressource(_ICI, "pirate_x4lt.bin"), "rb") as f:
                 brut = f.read()
             if brut[:4] != b"PIR1":
                 raise ValueError

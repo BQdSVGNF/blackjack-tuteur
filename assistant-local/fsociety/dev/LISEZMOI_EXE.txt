@@ -1,0 +1,31 @@
+FAIRE UN .EXE (cacher le code de l'outil)
+=========================================
+
+Par défaut, l'outil est en Python : quelqu'un qui sait programmer peut ouvrir les
+fichiers et enlever la vérification de licence. Le transformer en .exe cache le code
+et décourage la grande majorité des gens (un expert peut quand même y arriver : aucun
+logiciel installé sur le PC de quelqu'un n'est incrackable).
+
+COMMENT FAIRE
+  1. Extrais le zip de l'outil dans un dossier.
+  2. Entre dans le dossier  faire_un_exe  et double-clique sur  construire_exe.bat
+     (il installe PyInstaller tout seul la première fois : il faut Internet une fois).
+  3. À la fin, le .exe est dans le dossier  exe\dist , avec 3 fichiers :
+        l'outil .exe   +   config_licence.json   +   lancer_...bat
+  4. Envoie ces TROIS fichiers ensemble (dans le même dossier) à la personne.
+     Elle lance le  lancer_...bat  (plein écran) ou directement le .exe.
+
+IMPORTANT
+  · Fais-le sur Windows : un .exe se fabrique sur le système où il tournera.
+  · config_licence.json reste À CÔTÉ de l'exe (ce n'est pas un secret : juste la clé
+    PUBLIQUE de ton panel et son adresse). Le panel « Préparer les zips » peut encore
+    le remplacer pour changer l'adresse, sans refaire l'exe.
+  · Au 1er lancement, Windows SmartScreen peut afficher « Windows a protégé votre PC »
+    (l'exe n'est pas signé) : Informations complémentaires > Exécuter quand même.
+    Une vraie signature coûte de l'argent (certificat), ce n'est pas obligatoire.
+  · Certains antivirus se méfient des .exe PyInstaller (fausse alerte fréquente). Si ça
+    arrive, relance  construire_exe.bat  en ajoutant  --dossier  (plusieurs fichiers au
+    lieu d'un seul : souvent moins d'alertes), ou mets l'exe en exception dans l'antivirus.
+  · Le démarrage d'un .exe « un seul fichier » est un peu plus lent (il se décompresse).
+
+Ça ne remplace pas la licence : c'est une couche en plus pour compliquer la copie.
