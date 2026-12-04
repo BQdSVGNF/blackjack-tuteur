@@ -1,6 +1,6 @@
-"""X4LT · PANEL ADMIN — crée et gère les licences de fsociety / X4LT, en direct.
+"""X4LT · PANEL ADMIN — crée et gère les licences X4LT, en direct.
 
-  · Créer une licence : produit (fsociety ou X4LT), un PASS (24 heures, 7 jours, … à vie), pour qui.
+  · Créer une licence : un PASS (24 heures, 7 jours, … à vie), pour qui.
   · 1 clé = 1 PC : la clé se lie au premier PC qui l'active. Nouveau PC → nouvelle clé
     (ou « Libérer le PC » pour que la même clé marche ailleurs).
   · En direct : qui est connecté, le temps qui reste à chaque pass ; bloquer / débloquer /
@@ -33,7 +33,7 @@ import licence as L                                    # noqa: E402
 import marque                                          # noqa: E402
 
 DONNEES = os.environ.get("X4LT_PANEL_DONNEES") or os.path.join(ICI, "donnees")
-PRODUITS = [("fsociety", "fsociety"), ("x4lt", "X4LT")]
+PRODUITS = [("x4lt", "X4LT")]          # marques que ce panel peut créer (fsociety retiré)
 EN_LIGNE_S = 3 * L.INTERVALLE_SUIVI + 5                # vu il y a moins de 50 s → « en ligne »
 HL_MIN, HL_MAX = 600, 30 * 86400                       # délai hors ligne : 10 min … 30 jours
 HL_ADMIN = 10 * 365 * 86400                            # la licence « ce PC » de l'admin
@@ -420,7 +420,7 @@ class Panel:
         _effacer()
         for l in LOGO:
             print("  " + ROUGE + G + l + B)
-        print("  " + BLANC + G + "PANEL ADMIN" + B + GRIS + "  ·  licences fsociety / X4LT  ·  made by CLM" + B)
+        print("  " + BLANC + G + "PANEL ADMIN" + B + GRIS + "  ·  licences X4LT  ·  made by CLM" + B)
         n_en_ligne = sum(1 for c in self.base.licences if self.base.statut(c) == "en ligne")
         if self.serveur.http:
             adr = ", ".join(self._adr_aff(3)) or f"port {self.base.port()}"
@@ -480,15 +480,21 @@ class Panel:
         trouve = [c for c in cles if c.replace("-", "").startswith(rep.replace("-", ""))]
         return trouve[0] if len(trouve) == 1 else None
 
+    def _choisir_produit(self, invite):
+        """Le produit à créer ; s'il n'y a qu'une marque, aucune question posée."""
+        if len(PRODUITS) == 1:
+            return PRODUITS[0][0]
+        for i, (pid, nom) in enumerate(PRODUITS, 1):
+            print(f"  {BLANC}[{i}]{B} {nom}")
+        p = _demander(invite)
+        return PRODUITS[int(p) - 1][0] if (p.isdigit() and 1 <= int(p) <= len(PRODUITS)) else None
+
     # ------------------------------------------------------------------ les écrans
     def creer(self):
         self.entete("CRÉER UNE LICENCE")
-        for i, (pid, nom) in enumerate(PRODUITS, 1):
-            print(f"  {BLANC}[{i}]{B} {nom}")
-        p = _demander("Pour quel outil")
-        if p not in ("1", "2"):
+        produit = self._choisir_produit("Pour quel outil")
+        if produit is None:
             return
-        produit = PRODUITS[int(p) - 1][0]
         durees = [86400, 7 * 86400, 30 * 86400, 90 * 86400, 365 * 86400, 0]
         print()
         for i, s in enumerate(durees, 1):
@@ -606,12 +612,9 @@ class Panel:
     def activer_ce_pc(self):
         self.entete("ACTIVER CE PC (pour toi)")
         print(f"  {GRIS}Crée une licence à vie liée à CE PC et l'installe directement.{B}\n")
-        for i, (pid, nom) in enumerate(PRODUITS, 1):
-            print(f"  {BLANC}[{i}]{B} {nom}")
-        p = _demander("Quel outil")
-        if p not in ("1", "2"):
+        produit = self._choisir_produit("Quel outil")
+        if produit is None:
             return
-        produit = PRODUITS[int(p) - 1][0]
         cle = self.base.creer(produit, 0, "admin (ce PC)", hl=HL_ADMIN)
         rep = self.base.demande("activer", {"cle": cle, "pc": L.empreinte_pc(), "marque": produit,
                                             "version": L.VERSION})

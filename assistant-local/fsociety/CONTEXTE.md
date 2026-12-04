@@ -143,7 +143,10 @@ demande — le serveur reçoit toujours l'IP au niveau réseau, mais le logiciel
   `_sans_ip()` → « ••••:8765 » ; `Panel._adr_aff()` masque l'en-tête et « Préparer les zips »
   (les zips contiennent quand même la VRAIE adresse, sinon les clients ne pourraient pas se
   connecter). Réglages [4] bascule oui/non ; « nouvelles clés » passe en [5].
-- Tests : `test_licences.py` 51/51 (la base ne garde ni IP ni nom de PC).
+- Tests : `test_licences.py` 50/50 (la base ne garde ni IP ni nom de PC).
+- **Panel X4LT seul** (demande utilisateur) : `PRODUITS = [("x4lt","X4LT")]` ; `_choisir_produit()`
+  n'affiche plus le choix d'outil quand il n'y a qu'une marque (création directe). fsociety retiré
+  de l'en-tête et du docstring du panel (MARQUES garde les 2 → d'anciennes licences s'afficheraient).
 
 ## 19. Décembre 2026 : l'outil client en `.exe` (PyInstaller, cacher le code)
 
