@@ -211,7 +211,8 @@ def _largeur():
 
 def _centrer(texte, visible=None):
     n = ui._long_visible(texte) if visible is None else visible
-    return " " * max((_largeur() - n) // 2, 0) + texte
+    plein = max(ui.largeur() - 1, 40)              # vraie largeur → centrage exact, même sur un grand écran
+    return " " * max((plein - n) // 2, 0) + texte
 
 
 def _ecrire(texte=""):
@@ -1191,7 +1192,8 @@ def _disposition(W, H):
         tc = len(logo.SANG[0]) if ok else 0
         h_logo = len(logo.SANG) if ok else 1
     else:
-        tc = logo.taille(min(place, 120), lignes_logo, 120) if lignes_logo >= 4 else 0
+        cap = min(max(120, int(W * 0.72)), 210)    # le logo grandit avec l'écran (fini le « réduit » sur 27")
+        tc = logo.taille(min(place, cap), lignes_logo, cap) if lignes_logo >= 4 else 0
         h_logo = logo._dims(tc)[2] if tc else 1
     haut_logo = max(h_logo, pr)
     total = 1 + haut_logo + 2 + boite + 2
@@ -1216,7 +1218,7 @@ def _boite_menu(grille, W, d, reveal=1.0):
     y0 = d["y_boite"]
     if d["deux"]:
         avec_desc = W >= 112
-        colw = 52 if avec_desc else 29
+        colw = max(52, min((int(W * 0.60) - 7) // 2, 62)) if avec_desc else 29
         larg = 2 * colw + 7
         rangs = (len(_ENTREES) + 1) // 2
         gauche, droite = _ENTREES[:rangs], _ENTREES[rangs:]
