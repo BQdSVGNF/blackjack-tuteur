@@ -15,6 +15,7 @@ La clé privée (donnees/cle_privee.txt) SIGNE les licences : ne la donne JAMAIS
 """
 import json
 import os
+import re
 import socket
 import subprocess
 import sys
@@ -94,10 +95,14 @@ class Base:
 
     def adresses(self):
         p = self.port()
-        a = [f"{ip}:{p}" for ip in sorted(L._ips_locales())]
+        pub = []
         for x in self.reglages.get("adresses_publiques", []):
-            a.append(x if ":" in x else f"{x}:{p}")
-        return a
+            x = x.strip()
+            if x:
+                pub.append(x if (x.startswith("http://") or x.startswith("https://") or ":" in x)
+                           else f"{x}:{p}")
+        loc = [f"{ip}:{p}" for ip in sorted(L._ips_locales())]
+        return pub + loc            # l'adresse publique (tunnel) d'abord : les clients à distance l'essaient en 1er
 
     # ------------------------------------------------------------------ actions admin
     def creer(self, produit, duree_s, note="", hl=None):
@@ -355,8 +360,9 @@ def _date(t):
 
 
 def _sans_ip(a):
-    """Masque l'adresse mais garde le port : « 192.168.1.20:8765 » → « ••••:8765 »."""
-    return "••••:" + a.rsplit(":", 1)[1] if ":" in a else "••••"
+    """Masque seulement une vraie IP (« 192.168.1.20:8765 » → « ••••:8765 ») ;
+    un nom de domaine / tunnel n'est pas ton IP perso, on le laisse."""
+    return re.sub(r"\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3}", "••••", a)
 
 
 def _il_y_a(t):
@@ -657,7 +663,8 @@ class Panel:
             pub = self.base.reglages.get("adresses_publiques", [])
             print(f"  {BLANC}[1]{B} Port du serveur : {BLANC}{self.base.port()}{B} {GRIS}(découverte Wi-Fi : {self.base.port() + 1}){B}")
             print(f"  {BLANC}[2]{B} Adresse publique (Internet) : {BLANC}{', '.join(pub) or '—'}{B}")
-            print(f"      {GRIS}ex : ton IP publique ou un nom DynDNS, + le port {self.base.port()} ouvert sur la box{B}")
+            print(f"      {GRIS}le plus simple : l'adresse du tunnel, ex https://xxxx.trycloudflare.com{B}")
+            print(f"      {GRIS}(sinon ton IP publique + le port {self.base.port()} ouvert sur la box){B}")
             print(f"  {BLANC}[3]{B} Délai hors ligne : {BLANC}{_delai_texte(self.base.delai_hl())}{B}")
             print(f"      {GRIS}sans contact avec ce panel pendant ce temps, l'outil se coupe et ne se relance plus{B}")
             print(f"      {GRIS}(chaque contact remet le compteur à neuf ; ce PC doit donc être allumé assez souvent){B}")

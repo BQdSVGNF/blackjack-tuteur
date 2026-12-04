@@ -289,10 +289,19 @@ def statut_texte():
 
 
 # ------------------------------------------------------------------ réseau
+def _url(adresse, chemin):
+    """URL de la requête. Accepte http(s)://domaine (tunnel Cloudflare / VPS),
+    « ip:port » ou « ip » seule (réseau local → http sur le port du panel)."""
+    a = adresse.strip().rstrip("/")
+    if a.startswith("http://") or a.startswith("https://"):
+        return a + chemin
+    if ":" not in a:
+        a = f"{a}:{config()['port']}"
+    return f"http://{a}{chemin}"
+
+
 def _poster(adresse, chemin, donnees, timeout=4.0):
-    if ":" not in adresse:
-        adresse = f"{adresse}:{config()['port']}"
-    req = urllib.request.Request(f"http://{adresse}{chemin}",
+    req = urllib.request.Request(_url(adresse, chemin),
                                  data=json.dumps(donnees).encode("utf-8"),
                                  headers={"Content-Type": "application/json"}, method="POST")
     ouvreur = urllib.request.build_opener(urllib.request.ProxyHandler({}))   # pas de proxy

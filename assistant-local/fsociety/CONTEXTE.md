@@ -128,10 +128,15 @@ demande — le serveur reçoit toujours l'IP au niveau réseau, mais le logiciel
 
 - **Connexion** : `licence._adresses()` ajoute `127.0.0.1:<port>` en dernier recours → panel et
   outil sur LE MÊME PC se connectent sans découverte Wi-Fi ni pare-feu. Sur deux PC : même Wi-Fi
-  (découverte UDP) ou adresse tapée [A]. **International (le but) : le panel doit être joignable
-  depuis Internet** → adresse publique/DynDNS dans Réglages [2] + port ouvert sur la box, ou un
-  VPS. Pour que l'IP de l'admin reste cachée des clients, utiliser un **nom de domaine / VPS**
-  (pas son IP perso en clair) : l'adresse va dans `config_licence.json` des zips.
+  (découverte UDP) ou adresse tapée [A].
+- **International sans montrer l'IP = tunnel Cloudflare** (choix de l'utilisateur). `licence._url()`
+  accepte maintenant `http(s)://domaine` (tunnel/VPS) en plus de `ip:port`/`ip` ; `_poster` l'utilise.
+  Côté panel, `adresses()` met l'adresse publique **en premier** (les clients à distance l'essaient
+  avant les IP locales) et garde les URL `https://` intactes ; Réglages [2] accepte l'URL du tunnel.
+  `admin/tunnel_cloudflare.bat` (télécharge cloudflared, `cloudflared tunnel --url http://localhost:8765`)
+  + `admin/LISEZMOI_TUNNEL.txt` (dans le zip admin). L'URL `trycloudflare.com` gratuite change au
+  redémarrage (refaire « Préparer les zips ») ; adresse fixe = tunnel nommé (compte CF + domaine) ou VPS.
+  « Crypter / trafiquer » une IP n'existe pas : on passe par un intermédiaire, c'est tout.
 - **Aucune IP stockée** : `demande()` ne prend pas d'IP ; la base (`licences.json`) ne contient
   ni IP ni nom de PC (seulement une empreinte anonyme du PC pour lier la clé à une machine).
 - **Masquer l'adresse du panel à l'écran** : `reglages["masquer_ip"]` (défaut **oui**).
