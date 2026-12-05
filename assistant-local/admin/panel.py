@@ -319,6 +319,24 @@ class Panel:
             print(f"\n  {ROUGE}Impossible d'écrire la licence sur ce PC.{B}\n")
         _pause()
 
+    def desactiver_ce_pc(self):
+        self.entete("DÉSACTIVER CE PC (pour toi)")
+        print(f"  {GRIS}Enlève la licence de CE PC (le tien) uniquement. Ça ne touche à")
+        print(f"  rien d'autre : ni ta liste, ni les clés déjà envoyées aux autres.{B}\n")
+        ok, _ = L.etat_local()
+        if not ok:
+            print(f"  {GRIS}Il n'y a aucune licence active sur ce PC.{B}\n")
+            _pause()
+            return
+        if _demander("Désactiver la clé de CE PC ? (o/n)").lower() != "o":
+            return
+        if L.effacer_fichier():
+            print(f"\n  {VERT}{G}✔ Licence enlevée de ce PC.{B}")
+            print(f"  {GRIS}(tu pourras le réactiver quand tu veux avec « Activer CE PC »){B}\n")
+        else:
+            print(f"\n  {ROUGE}Impossible d'enlever la licence de ce PC.{B}\n")
+        _pause()
+
     def zips(self):
         self.entete("PRÉPARER LES ZIPS À ENVOYER")
         src = os.path.join(ICI, "clients")
@@ -367,7 +385,8 @@ class Panel:
                 ("4", "Supprimer de la liste", self.supprimer),
                 ("5", "Préparer les zips à envoyer", self.zips),
                 ("6", "Activer CE PC (pour toi)", self.activer_ce_pc),
-                ("7", "Nouvelle paire de clés", self.cles)]
+                ("7", "Désactiver la clé de CE PC", self.desactiver_ce_pc),
+                ("8", "Nouvelle paire de clés", self.cles)]
         while True:
             self.entete()
             for n, nom, _ in menu:

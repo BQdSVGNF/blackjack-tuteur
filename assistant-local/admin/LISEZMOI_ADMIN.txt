@@ -26,7 +26,9 @@ LE MENU
   5  Preparer les zips a envoyer : met ta cle PUBLIQUE dans X4LT.zip et X4LT_exe.zip
      (dossier a_envoyer). A FAIRE UNE SEULE FOIS. Ensuite tu n'envoies QUE les cles.
   6  Activer CE PC : une licence a vie pour toi, installee directement.
-  7  Nouvelle paire de cles : seulement si tu veux tout remettre a zero (voir plus bas).
+  7  Desactiver la cle de CE PC : enleve TA licence de CE PC uniquement. Ne touche a rien
+     d'autre (ni ta liste, ni les cles deja envoyees aux autres). Tu peux reactiver avec le 6.
+  8  Nouvelle paire de cles : seulement si tu veux tout remettre a zero (voir plus bas).
 
 LA GRANDE DIFFERENCE AVEC UN SYSTEME "EN LIGNE"
   Comme tout se verifie hors ligne, une cle deja envoyee NE PEUT PAS etre annulee avant sa

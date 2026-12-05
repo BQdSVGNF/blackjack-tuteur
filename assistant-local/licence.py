@@ -195,6 +195,19 @@ def _ecrire(donnees, marque_id=None):
         return False
 
 
+def effacer_fichier(marque_id=None):
+    """Enlève la licence de CE PC (le fichier licence.json local). Rend True si, après,
+    il n'y a plus de licence (effacée, ou déjà absente)."""
+    with _VERROU:
+        try:
+            os.remove(_fichier(marque_id))
+        except FileNotFoundError:
+            return True
+        except OSError:
+            return False
+        return True
+
+
 # ------------------------------------------------------------------ état local
 ETAT = {"bloquee": False, "message": "", "en_ligne": False}
 
