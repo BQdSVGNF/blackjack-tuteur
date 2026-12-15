@@ -154,6 +154,28 @@ def zip_client(marque_id, chemin, public_hex):
         z.writestr("config_licence.json", config_licence(public_hex))
 
 
+def _est_windows(nom):
+    """Fichier qui ne sert QUE sous Windows (jamais utilisé par la version Linux) :
+    les .bat/.ps1/.ico, le dossier « faire_un_exe/ », « optimiseur/ » (fermer.ps1),
+    et le dossier du multitool PowerShell (fsociety/ → X4LT/)."""
+    n = nom.lower()
+    return (n.endswith((".bat", ".ps1", ".ico"))
+            or n.startswith(("faire_un_exe/", "optimiseur/", "x4lt/", "fsociety/")))
+
+
+def zip_client_linux(chemin, public_hex):
+    """X4LT pour Linux UNIQUEMENT : comme zip_client('x4lt'), mais sans aucun fichier
+    propre à Windows (.bat, .ps1, .ico, dossiers faire_un_exe/ et optimiseur/)."""
+    tmp = chemin + ".full.tmp"
+    zip_client("x4lt", tmp, public_hex)
+    with zipfile.ZipFile(tmp) as zi, \
+            zipfile.ZipFile(chemin, "w", zipfile.ZIP_DEFLATED, compresslevel=9) as zo:
+        for it in zi.infolist():
+            if not _est_windows(it.filename):
+                zo.writestr(it, zi.read(it.filename))
+    os.remove(tmp)
+
+
 def zip_admin(chemin, secret, clients):
     adm = os.path.join(RACINE, "admin")
     with zipfile.ZipFile(chemin, "w", zipfile.ZIP_DEFLATED, compresslevel=9) as z:
