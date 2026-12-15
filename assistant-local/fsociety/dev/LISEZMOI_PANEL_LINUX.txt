@@ -1,0 +1,28 @@
+X4LT — PANEL ADMIN sous Linux
+=============================
+
+!! Ta CLE PRIVEE n'est PAS dans ce zip (par securite, on ne la renvoie jamais).
+   Tu dois copier la tienne AVANT de lancer le panel :
+
+   1. Dezippe ce dossier.
+   2. Prends le fichier  donnees/cle_privee.txt  de ton panel Windows habituel
+      (X4LT_panel/donnees/cle_privee.txt) et copie-le dans le dossier  donnees/
+      ici, a cote de  panel.py .
+   3. Lance :   bash lancer_panel.sh
+      (ou :     chmod +x lancer_panel.sh   puis   ./lancer_panel.sh )
+
+   C'est la MEME cle privee que sous Windows : ta liste de licences et les cles
+   deja vendues restent compatibles. Si tu ne copies pas ta cle, le lanceur
+   REFUSE de demarrer (sinon le panel en creerait une nouvelle, incompatible).
+
+IL FAUT
+  - Python 3 :   sudo apt install python3
+
+C'est le meme panel que sous Windows (hors ligne, zero serveur) :
+   1  Creer une licence           5  Preparer les zips a envoyer
+   2  Mes licences (liste)        6  Activer CE PC
+   3  Revoir / renvoyer une cle   7  Desactiver la cle de CE PC
+   4  Supprimer de la liste       8  Nouvelle paire de cles
+
+Le dossier  donnees/  (cle_privee.txt + licences.json) est a sauvegarder :
+  c'est toute ta memoire d'admin.

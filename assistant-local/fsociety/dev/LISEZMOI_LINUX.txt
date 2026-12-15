@@ -1,0 +1,42 @@
+X4LT — version Linux (Debian / Ubuntu / Kali)
+=============================================
+
+LANCER
+  1. Dezippe ce dossier ou tu veux.
+  2. Ouvre un terminal dedans et lance :   bash X4LT.sh
+     (ou rends-le executable une fois :    chmod +x X4LT.sh   puis   ./X4LT.sh )
+  3. Colle la cle que l'admin t'a donnee. C'est tout : la cle se verifie sur ton
+     PC, sans Internet. 1 cle = 1 PC.
+
+IL FAUT
+  - Python 3 :        sudo apt install python3
+  Rien d'autre pour demarrer. Les options reseau/materiel utilisent, si presents,
+  quelques outils classiques (deja la sur Kali). Pour les avoir tous :
+      sudo apt install dnsutils whois pciutils iputils-ping
+
+CE QUE FAIT LE TOOL (equivalents Linux des menus Windows)
+   1  Diagnostic ............ ce qui prend de la place (disques, gros dossiers)
+   2  Nettoyage ............. cache ~/.cache, corbeille, cache apt, journaux systemd
+   3  Booster ............... priorite CPU/E-S d'un programme (renice / ionice)
+   4  Materiel .............. CPU, memoire, carte graphique (lspci / nvidia-smi)
+   5  Performances .......... gouverneur du CPU (performance / ondemand / powersave)
+   6  Demarrage ............. applis au demarrage (~/.config/autostart + systemd --user)
+   7  Coffre ................ chiffrer tes fichiers (local, rien n'est envoye)
+   8  Outils recommandes .... bons logiciels libres (bleachbit, htop, gparted...),
+                              installables en un clic via apt
+   9  Network ............... ping, DNS, scan de TES ports, reseau local, whois,
+                              geo-IP, en-tetes HTTP, SSL, fuite de mot de passe (anonyme)
+  10  Theme ................. couleurs, logo, oeil
+  11  Optimiseur ............ mode jeu : perfs CPU + fermer des applis
+  12  Site .................. la vitrine 3D dans ton navigateur
+
+ROOT (sudo)
+  Certaines actions touchent au systeme et demandent les droits admin :
+  vider le cache apt, reduire les journaux, changer le gouverneur du CPU,
+  priorite HAUTE. Si tu n'es pas root, le tool te DONNE la commande exacte a
+  lancer toi-meme (il n'eleve jamais les privileges en douce).
+
+VIE PRIVEE
+  Le tool n'envoie rien sur toi. La licence se verifie en local. Les outils
+  reseau ne visent que ta machine (ou une machine autorisee) et des sources
+  publiques. Rien qui cherche des infos sur des personnes.

@@ -144,6 +144,12 @@ def zip_client(marque_id, chemin, public_hex):
             z.writestr("site/x4lt.png", b.getvalue())
         for f in ("construire_exe.py", "construire_exe.bat", "LISEZMOI_EXE.txt"):   # pour faire un .exe
             z.writestr("faire_un_exe/" + f, open(os.path.join(ICI, f), "rb").read())   # neutres (sans marque)
+        # lanceur Linux + notice (le même code tourne sous Windows ET Linux)
+        main_py = "X4LT.py" if marque_id == "x4lt" else "fsociety.py"
+        sh = open(os.path.join(ICI, "x4lt.sh"), encoding="utf-8").read().replace("__MAIN__", main_py)
+        z.writestr(main_py[:-3] + ".sh", sh)
+        liz = open(os.path.join(ICI, "LISEZMOI_LINUX.txt"), "rb").read()
+        z.writestr("LISEZMOI_LINUX.txt", liz if marque_id == "x4lt" else texte_x4lt("z.txt", liz))
         z.writestr("marque.json", json.dumps({"id": marque_id}))
         z.writestr("config_licence.json", config_licence(public_hex))
 
@@ -157,6 +163,10 @@ def zip_admin(chemin, secret, clients):
                 z.write(p, "X4LT_panel/" + f)
         for f in ("licence.py", "ed25519_pur.py", "marque.py", "chemins.py"):
             z.write(os.path.join(RACINE, f), "X4LT_panel/" + f)
+        z.writestr("X4LT_panel/lancer_panel.sh",
+                   open(os.path.join(ICI, "lancer_panel.sh"), encoding="utf-8").read())
+        z.writestr("X4LT_panel/LISEZMOI_PANEL_LINUX.txt",
+                   open(os.path.join(ICI, "LISEZMOI_PANEL_LINUX.txt"), "rb").read())
         z.writestr("X4LT_panel/donnees/cle_privee.txt", secret.hex())
         for c in clients:
             z.write(c, "X4LT_panel/clients/" + os.path.basename(c))

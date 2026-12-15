@@ -15,6 +15,7 @@ import io
 import os
 import random
 import shutil
+import socket
 import subprocess
 import sys
 import time
@@ -27,6 +28,8 @@ import pirate
 import chemins
 import optimisation as opt
 import coffre
+import reseau
+import systeme
 
 WINDOWS = os.name == "nt"
 NOM = marque.NOM                                 # « fsociety » ou « X4LT » (marque.json)
@@ -434,6 +437,8 @@ def _analyser_winsxs():
 
 
 def menu_nettoyage():
+    if not WINDOWS:
+        return _nettoyage_linux()
     while True:
         _entete("NETTOYAGE")
         items = [("1", "Vider les fichiers temporaires", "avec confirmation"),
@@ -479,10 +484,8 @@ def _processus():
 
 
 def booster():
-    if WINDOWS is False:
-        _entete("BOOSTER UNE APPLICATION")
-        _windows_seulement()
-        return
+    if not WINDOWS:
+        return _booster_linux()
     while True:
         _entete("BOOSTER UNE APPLICATION · priorité processeur")
         _ecrire("  " + C_TEXTE + "Lance ton jeu d'abord, puis choisis-le ici : Windows lui donnera la priorité")
@@ -557,7 +560,13 @@ def materiel():
         _ecrire("  " + C_TEXTE + (noms or "Carte graphique non détectée."))
         _ecrire("  " + C_DISCRET + "(détails en direct disponibles avec une carte NVIDIA et son pilote)")
     else:
-        _ecrire("  " + C_DISCRET + "Non détectée sur ce système.")
+        cartes = systeme.gpu_info()
+        if cartes:
+            for c in cartes:
+                _ecrire("  " + C_TEXTE + c)
+            _ecrire("  " + C_DISCRET + "(charge/température en direct : carte NVIDIA + pilote nvidia-smi)")
+        else:
+            _ecrire("  " + C_DISCRET + "Non détectée (installe « pciutils » pour lspci : sudo apt install pciutils).")
     _ecrire()
     _ecrire("  " + C_TITRE + ui.GRAS + "Conseils pour gagner en fluidité, sans risque")
     for t in ("Mets à jour le pilote graphique depuis le site officiel (NVIDIA ou AMD).",
@@ -582,10 +591,8 @@ _PLANS = {"1": ("SCHEME_MIN", "Performances élevées"),
 
 
 def performances():
-    if WINDOWS is False:
-        _entete("MODE PERFORMANCES")
-        _windows_seulement()
-        return
+    if not WINDOWS:
+        return _performances_linux()
     while True:
         _entete("MODE PERFORMANCES · plan d'alimentation")
         actuel = _cmd(["powercfg", "/getactivescheme"]).strip()
@@ -843,6 +850,8 @@ def _ecran_a_eviter():
 
 
 def outils_recommandes():
+    if not WINDOWS:
+        return _outils_linux()
     while True:
         _entete("OUTILS RECOMMANDÉS · gratuits et légaux")
         items = []
@@ -896,6 +905,8 @@ def _apres_fsociety():
 def reseau_osint():
     """Lance le multitool PowerShell DANS la même fenêtre. « 00 » → retour ici."""
     global _fsoc_intro_vue
+    if not WINDOWS:
+        return _reseau_linux()
     _entete("NETWORK & OSINT · 34 outils · made by CLM")
     if _windows_seulement():
         return
@@ -1012,6 +1023,8 @@ def _admin(action):
 
 def optimiseur():
     """Le mode jeu : voir / fermer les applis (ici), services optionnels (en admin)."""
+    if not WINDOWS:
+        return _optimiseur_linux()
     while True:
         _entete("OPTIMISEUR · mode jeu")
         _menu_items([("1", "Voir ce qui tourne", "rien n'est fermé"),
@@ -1113,24 +1126,349 @@ def choisir_theme():
 # Le menu : (numéro, titre, description, description courte pour 2 colonnes)
 _ENTREES = [
     ("1", "Diagnostic", "ce qui prend de la place", "ce qui prend la place"),
-    ("2", "Nettoyage", "temporaires, corbeille, Windows", "temporaires, corbeille"),
+    ("2", "Nettoyage", "temporaires, corbeille, Windows" if WINDOWS else "cache, corbeille, apt, journaux",
+     "temporaires, corbeille" if WINDOWS else "cache, corbeille, apt"),
     ("3", "Booster une application", "priorité pour un jeu", "priorité pour un jeu"),
     ("4", "État du matériel", "processeur, mémoire, GPU", "CPU, mémoire, GPU"),
-    ("5", "Mode performances", "plan d'alimentation", "plan d'alimentation"),
-    ("6", "Programmes au démarrage", "démarrer Windows plus vite", "Windows plus rapide"),
+    ("5", "Mode performances", "plan d'alimentation" if WINDOWS else "gouverneur du CPU",
+     "plan d'alimentation" if WINDOWS else "gouverneur CPU"),
+    ("6", "Programmes au démarrage", "démarrer Windows plus vite" if WINDOWS else "démarrer la session plus vite",
+     "Windows plus rapide" if WINDOWS else "session plus rapide"),
     ("7", "Coffre", "chiffrer tes fichiers", "chiffrer tes fichiers"),
     ("8", "Outils recommandés", "meilleurs logiciels gratuits", "logiciels gratuits"),
-    ("9", "Network & OSINT", "34 outils · made by CLM", "34 outils · by CLM"),
+    ("9", "Network & OSINT" if WINDOWS else "Network", "34 outils · made by CLM" if WINDOWS else "ping, DNS, scan, whois…",
+     "34 outils · by CLM" if WINDOWS else "ping, DNS, scan…"),
     ("10", "Thème", "couleurs, logo et œil", "couleurs, logo, œil"),
-    ("11", "Optimiseur (mode jeu)", "fermer les applis, services", "applis + services"),
+    ("11", "Optimiseur (mode jeu)", "fermer les applis, services" if WINDOWS else "perfs CPU, fermer des applis",
+     "applis + services" if WINDOWS else "perfs + applis"),
     ("12", "Site " + NOM, "la vitrine 3D dans ton navigateur", "vitrine 3D"),
     ("0", "Quitter", "", ""),
 ]
 
 
+# =====================================================================
+#  ACTIONS LINUX (Debian / Ubuntu / Kali) — équivalents des menus Windows
+# =====================================================================
+
+def _rendu_reseau(items):
+    """Affiche, aux couleurs du thème, les éléments renvoyés par reseau.py."""
+    for it in items:
+        k = it[0]
+        if k == "sep":
+            _ecrire()
+            _ecrire("  " + C_TITRE + ui.GRAS + it[1])
+        elif k == "kv":
+            _ecrire(f"  {C_DISCRET}{it[1][:18]:<18}{C_TEXTE}{it[2]}")
+        elif k == "ok":
+            _ecrire("  " + C_OK + "✔ " + it[1])
+        elif k == "bad":
+            _ecrire(f"  {C_DANGER}{it[1]} : {it[2]}")
+        elif k == "note" and it[1]:
+            _ecrire("  " + C_DISCRET + it[1])
+
+
+def _mes_ips():
+    ips = {"127.0.0.1", "localhost", "::1"}
+    mine = reseau._mon_ip_local()
+    if mine:
+        ips.add(mine)
+    try:
+        ips.add(socket.gethostname())
+    except OSError:
+        pass
+    return ips
+
+
+def _reseau_linux():
+    while True:
+        _entete("NETWORK · outils réseau (sources publiques / ta machine)")
+        _menu_items([("1", "Ping", "l'hôte répond-il ?"),
+                     ("2", "DNS", "A, AAAA, MX, NS, TXT…"),
+                     ("3", "Reverse DNS", "IP → nom"),
+                     ("4", "Scan de ports", "ta machine ou autorisée"),
+                     ("5", "Scan du réseau local", "appareils connectés"),
+                     ("6", "Whois", "âge et registrar d'un domaine"),
+                     ("7", "Géolocalisation IP", "pays, ville, FAI"),
+                     ("8", "En-têtes HTTP", "serveur, techno d'un site"),
+                     ("9", "Fabricant (MAC)", "marque d'une carte réseau"),
+                     ("10", "Certificat SSL", "validité d'un site HTTPS"),
+                     ("11", "Mot de passe fuité ?", "anonyme, ne quitte pas le PC"),
+                     ("0", "Retour", "")])
+        c = _demander("Ton choix").lower()
+        if c in ("0", "", "q"):
+            return
+        items = None
+        if c == "1":
+            items = reseau.ping(_demander("Hôte à pinger (ex : 1.1.1.1)"))
+        elif c == "2":
+            items = reseau.dns_lookup(_demander("Domaine (ex : exemple.com)"))
+        elif c == "3":
+            items = reseau.reverse_dns(_demander("Adresse IP"))
+        elif c == "4":
+            cible = _demander("Machine à scanner (IP/nom)")
+            if not cible:
+                continue
+            hp = reseau._hote_propre(cible)
+            ip = hp if reseau._est_ip(hp) else reseau._resoudre(hp)
+            propre = hp in _mes_ips() or ip in _mes_ips() or (ip and ip.startswith("127."))
+            if not propre and not _confirmer("Scanner une machine qui n'est pas la tienne demande "
+                                             "son AUTORISATION. Tu l'as ?"):
+                continue
+            _entete("NETWORK · scan en cours…")
+            items = reseau.scan_ports(cible)
+        elif c == "5":
+            _entete("NETWORK · scan du réseau local…")
+            items = reseau.scan_reseau_local()
+        elif c == "6":
+            items = reseau.whois_domaine(_demander("Domaine"))
+        elif c == "7":
+            items = reseau.geo_ip(_demander("IP ou domaine"))
+        elif c == "8":
+            items = reseau.entetes_http(_demander("URL / domaine"))
+        elif c == "9":
+            items = reseau.vendor_mac(_demander("Adresse MAC (AA:BB:CC:DD:EE:FF)"))
+        elif c == "10":
+            items = reseau.info_ssl(_demander("Domaine (ex : exemple.com)"))
+        elif c == "11":
+            _ecrire("  " + C_DISCRET + "Il n'est PAS envoyé : on ne transmet qu'un bout de son empreinte.")
+            items = reseau.fuite_mot_de_passe(_demander("Mot de passe à tester"))
+        else:
+            continue
+        if items is not None:
+            _rendu_reseau(items)
+            _ecrire()
+            _pause()
+
+
+def _nettoyage_linux():
+    while True:
+        _entete("NETTOYAGE · Linux")
+        cibles = systeme.cibles_nettoyage()
+        total = sum(c["taille"] for c in cibles)
+        items = []
+        for i, c in enumerate(cibles, 1):
+            items.append((str(i), c["label"], f"{systeme.fmt(c['taille'])} · {c['aide']}"))
+        items.append(("t", "Tout nettoyer", f"les {len(cibles)} ci-dessus"))
+        items.append(("0", "Retour", ""))
+        _menu_items(items)
+        _ecrire("  " + C_DISCRET + f"Total nettoyable estimé : {C_TEXTE}{systeme.fmt(total)}")
+        c = _demander("Numéro, « t » pour tout, 0 retour").lower()
+        if c in ("0", "", "q"):
+            return
+        if c == "t":
+            choix = cibles
+        elif c.isdigit() and 1 <= int(c) <= len(cibles):
+            choix = [cibles[int(c) - 1]]
+        else:
+            continue
+        noms = ", ".join(x["label"] for x in choix)
+        if not _confirmer(f"Nettoyer : {noms} ?"):
+            continue
+        for x in choix:
+            ok, msg = systeme.nettoyer(x["cle"])
+            coul = C_OK if ok else C_ALERTE
+            _ecrire(f"  {coul}{'✔' if ok else '•'} {x['label']} : {msg}")
+        _pause()
+
+
+def _demarrage_linux():
+    while True:
+        entrees = systeme.demarrage_liste()
+        _entete("PROGRAMMES AU DÉMARRAGE · Linux")
+        if not entrees:
+            _ecrire("  " + C_DISCRET + "Aucune appli au démarrage détectée (~/.config/autostart vide,")
+            _ecrire("  " + C_DISCRET + "ou pas de session graphique sur cette machine).")
+            _pause()
+            return
+        _ecrire(f"  {C_DISCRET}{'#':>3}  {'état':<7}{'nom':<34}où")
+        for i, e in enumerate(entrees, 1):
+            etat = (C_OK + "actif ") if e["actif"] else (C_DISCRET + "coupé ")
+            verrou = "" if e["modifiable"] else C_DISCRET + " [système]"
+            _ecrire(f"  {C_NUM}{i:>3}  {etat}{ui.BASE}{C_TEXTE}{e['nom'][:32]:<34}{C_DISCRET}{e['ou']}{verrou}")
+        _ecrire()
+        _ecrire("  " + C_DISCRET + "Les entrées « toi » se coupent/réactivent ici (réversible). Système = lecture seule.")
+        c = _demander("Numéro à couper/réactiver, 0 retour")
+        if c in ("0", "", "q"):
+            return
+        if not c.isdigit() or not 1 <= int(c) <= len(entrees):
+            continue
+        e = entrees[int(c) - 1]
+        if not e["modifiable"]:
+            _ecrire("  " + C_ALERTE + "Entrée système : non modifiable ici.")
+            _pause()
+            continue
+        verbe = "couper" if e["actif"] else "réactiver"
+        if _confirmer(f"{verbe.capitalize()} « {e['nom']} » au démarrage ?"):
+            ok, msg = systeme.basculer_demarrage(e)
+            _ecrire("  " + (C_OK + "✔ " + e["nom"] + " " + msg if ok else C_DANGER + "Échec : " + msg))
+            _pause()
+
+
+def demarrage():
+    if WINDOWS:
+        return opt.ecran_demarrage()
+    return _demarrage_linux()
+
+
+def _booster_linux():
+    while True:
+        _entete("BOOSTER UNE APPLICATION · priorité CPU / E-S")
+        _ecrire("  " + C_TEXTE + "Donne plus de priorité à un programme (ton jeu) sur les autres.")
+        _ecrire("  " + C_DISCRET + "Ça ne crée pas de puissance : ça la répartit. Réversible (remets en normal).")
+        _ecrire()
+        liste = systeme.processus(15)
+        if not liste:
+            _ecrire("  " + C_DANGER + "Impossible de lire la liste des processus.")
+            _pause()
+            return
+        _ecrire(f"  {C_DISCRET}{'#':>3}  {'Programme':<28}{'Mémoire':>10}{'%CPU':>8}{'nice':>6}")
+        for i, (nom, pid, mo, cpu, ni) in enumerate(liste, 1):
+            _ecrire(f"  {C_NUM}{i:>3}  {C_TEXTE}{nom[:27]:<28}{mo:>7} Mo{cpu:>8}{C_DISCRET}{ni:>6}")
+        _ecrire()
+        c = _demander("Numéro à booster · N + numéro = remettre normal · 0 retour").lower()
+        if c in ("0", "", "q"):
+            return
+        normal = c.startswith("n")
+        num = c[1:].strip() if normal else c
+        if not num.isdigit() or not 1 <= int(num) <= len(liste):
+            continue
+        nom, pid = liste[int(num) - 1][:2]
+        if not normal and not _confirmer(f"Priorité HAUTE à « {nom} » ?"):
+            continue
+        ok, msg = systeme.booster(pid, not normal)
+        _ecrire("  " + (C_OK + f"« {nom} » → {msg} ✔" if ok else C_ALERTE + msg))
+        _pause()
+
+
+def _performances_linux():
+    while True:
+        _entete("MODE PERFORMANCES · gouverneur du CPU")
+        actuel = systeme.gouverneur_actuel()
+        dispo = systeme.gouverneurs_dispo()
+        if not actuel:
+            _ecrire("  " + C_ALERTE + "Le réglage du gouverneur n'est pas disponible sur cette machine")
+            _ecrire("  " + C_DISCRET + "(fréquent dans une machine virtuelle). Rien à régler ici.")
+            _pause()
+            return
+        _ecrire("  " + C_DISCRET + "Gouverneur actuel : " + C_TEXTE + actuel)
+        _ecrire("  " + C_DISCRET + "Disponibles : " + C_TEXTE + ", ".join(dispo))
+        _ecrire()
+        choix = [("performance", "Performances max", "pour jouer, sur secteur"),
+                 ("ondemand", "Automatique", "monte en charge au besoin"),
+                 ("schedutil", "Automatique (moderne)", "selon le planificateur"),
+                 ("powersave", "Économie", "sur batterie")]
+        items, mapping, n = [], {}, 0
+        for gov, label, desc in choix:
+            if gov in dispo:
+                n += 1
+                mapping[str(n)] = gov
+                items.append((str(n), label, desc))
+        items.append(("0", "Retour", ""))
+        _menu_items(items)
+        c = _demander("Ton choix")
+        if c in ("0", "", "q"):
+            return
+        gov = mapping.get(c)
+        if gov and _confirmer(f"Passer en « {gov} » ?"):
+            ok, msg = systeme.set_gouverneur(gov)
+            _ecrire("  " + (C_OK + "✔ " + msg if ok else C_ALERTE + msg))
+            _pause()
+
+
+def _optimiseur_linux():
+    while True:
+        _entete("OPTIMISEUR · mode jeu (Linux)")
+        _menu_items([("1", "Voir ce qui tourne", "rien n'est fermé"),
+                     ("2", "Performances CPU max", "gouverneur performance"),
+                     ("3", "Fermer une application", "avec confirmation"),
+                     ("0", "Retour", "")])
+        c = _demander("Ton choix")
+        if c in ("0", "", "q"):
+            return
+        if c == "1":
+            _ecrire()
+            for i, (nom, pid, mo, cpu, ni) in enumerate(systeme.processus(15), 1):
+                _ecrire(f"  {C_NUM}{i:>3}  {C_TEXTE}{nom[:27]:<28}{C_DISCRET}{mo} Mo · {cpu}% CPU")
+            _ecrire()
+            _pause()
+        elif c == "2":
+            if "performance" in systeme.gouverneurs_dispo():
+                if _confirmer("Passer le CPU en performances max ?"):
+                    ok, msg = systeme.set_gouverneur("performance")
+                    _ecrire("  " + (C_OK + "✔ " + msg if ok else C_ALERTE + msg))
+                    _pause()
+            else:
+                _ecrire("  " + C_ALERTE + "Gouverneur « performance » indisponible sur cette machine.")
+                _pause()
+        elif c == "3":
+            liste = systeme.processus(15)
+            _ecrire()
+            for i, (nom, pid, mo, cpu, ni) in enumerate(liste, 1):
+                _ecrire(f"  {C_NUM}{i:>3}  {C_TEXTE}{nom[:27]:<28}{C_DISCRET}{mo} Mo")
+            n = _demander("Numéro à fermer · 0 retour")
+            if n.isdigit() and 1 <= int(n) <= len(liste):
+                nom, pid = liste[int(n) - 1][:2]
+                if _confirmer(f"Fermer « {nom} » (pid {pid}) ? Enregistre ton travail avant."):
+                    try:
+                        os.kill(pid, 15)
+                        _ecrire("  " + C_OK + f"Signal de fermeture envoyé à « {nom} ».")
+                    except OSError as e:
+                        _ecrire("  " + C_DANGER + f"Impossible : {e}")
+                    _pause()
+
+
+OUTILS_LINUX = [
+    ("BleachBit", "Nettoyage", "nettoyeur libre, montre ce qu'il va supprimer avant", "bleachbit"),
+    ("ncdu", "Espace disque", "carte de ce qui prend la place, dans le terminal", "ncdu"),
+    ("Baobab", "Espace disque", "analyseur d'utilisation du disque (graphique)", "baobab"),
+    ("htop", "Système", "moniteur de processus interactif", "htop"),
+    ("btop", "Système", "moniteur système moderne et coloré", "btop"),
+    ("GParted", "Disque", "éditeur de partitions (graphique)", "gparted"),
+    ("Timeshift", "Sauvegarde", "instantanés du système pour revenir en arrière", "timeshift"),
+    ("GNOME Disks", "Disque", "gérer les disques et voir leur santé (SMART)", "gnome-disk-utility"),
+    ("Stacer", "Optimisation", "nettoyage + monitoring tout-en-un", "stacer"),
+    ("preload", "Optimisation", "précharge les applis souvent lancées", "preload"),
+]
+
+
+def _outils_linux():
+    while True:
+        _entete("OUTILS RECOMMANDÉS · Linux (libres / gratuits)")
+        for i, (nom, cat, desc, pkg) in enumerate(OUTILS_LINUX, 1):
+            installe = shutil.which(pkg) or shutil.which(pkg.split("-")[0])
+            etat = (C_OK + "installé") if installe else (C_DISCRET + "à installer")
+            _ecrire(f"  {C_NUM}{i:>3}  {C_TEXTE}{nom[:18]:<18}{C_DISCRET}{cat[:14]:<14}{etat}{ui.BASE}")
+            _ecrire(f"       {C_DISCRET}{desc}")
+        _ecrire()
+        c = _demander("Numéro pour installer · 0 retour")
+        if c in ("0", "", "q"):
+            return
+        if not c.isdigit() or not 1 <= int(c) <= len(OUTILS_LINUX):
+            continue
+        nom, cat, desc, pkg = OUTILS_LINUX[int(c) - 1]
+        _ecrire()
+        _ecrire(f"  {C_TITRE}{ui.GRAS}{nom}")
+        _ecrire(f"  {C_TEXTE}{desc}")
+        _ecrire(f"  {C_DISCRET}Commande : {C_TEXTE}sudo apt install {pkg}")
+        if shutil.which(pkg):
+            _ecrire("  " + C_OK + "Déjà installé ✔")
+            _pause()
+            continue
+        if _confirmer(f"Installer {nom} maintenant ?"):
+            if not systeme._sudo_dispo() and os.geteuid() != 0:
+                _ecrire("  " + C_ALERTE + f"Lance toi-même :  sudo apt install {pkg}")
+            else:
+                _ecrire("  " + C_DISCRET + "Installation en cours… (ça peut prendre un moment)")
+                code, _o, err = systeme._run(systeme._prefixe_root() + ["apt-get", "install", "-y", pkg],
+                                             timeout=300)
+                _ecrire("  " + (C_OK + f"✔ {nom} installé." if code == 0
+                                else C_DANGER + "Échec : " + (err.strip()[:200] or "voir apt")))
+            _pause()
+
+
 def _actions():
     return {"1": diagnostic, "2": menu_nettoyage, "3": booster, "4": materiel,
-            "5": performances, "6": opt.ecran_demarrage, "7": lambda: coffre.menu({}),
+            "5": performances, "6": demarrage, "7": lambda: coffre.menu({}),
             "8": outils_recommandes, "9": reseau_osint, "osint": reseau_osint,
             "10": choisir_theme, "theme": choisir_theme, "thème": choisir_theme,
             "11": optimiseur, "optimiseur": optimiseur,
