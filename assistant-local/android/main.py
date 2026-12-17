@@ -179,7 +179,7 @@ class X4LTApp(App):
     def _page_actif(self, c, bienvenue=False):
         import licence
         corps = self._page()
-        corps.add_widget(_label("✓ ACTIVÉ", VERT, 24, True, 'center'))
+        corps.add_widget(_label("ACTIVÉ", VERT, 24, True, 'center'))
         if bienvenue:
             corps.add_widget(_label("C'est bon, bienvenue.", BLANC, 15, False, 'center'))
         corps.add_widget(_label("[b]" + licence.texte_fin(c) + "[/b]", BLANC, 17, False, 'center'))
