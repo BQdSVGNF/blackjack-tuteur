@@ -1,0 +1,69 @@
+name: Construire l'APK (Android)
+
+# Lancé à la demande (bouton « Run workflow »), ou quand l'appli Android change.
+# Les machines Linux de GitHub compilent l'APK X4LT avec buildozer, sans clé privée
+# (config_licence.json ne contient que la clé PUBLIQUE). Résultat = un artefact
+# téléchargeable « x4lt-android-apk ».
+on:
+  workflow_dispatch:
+  push:
+    branches: [ccr-97986a43-iqxhje]
+    paths:
+      - '.github/workflows/apk-android.yml'
+      - 'assistant-local/android/**'
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        shell: bash
+        working-directory: assistant-local
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Dépendances système
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            git zip unzip openjdk-17-jdk python3-pip autoconf libtool pkg-config \
+            zlib1g-dev libncurses-dev libncursesw5-dev libtinfo6 cmake libffi-dev \
+            libssl-dev build-essential ccache libltdl-dev
+
+      - name: Installer buildozer + cython
+        run: pip install --upgrade buildozer==1.5.0 cython==0.29.36
+
+      - name: Copier les modules partagés dans l'appli
+        run: cp licence.py ed25519_pur.py marque.py chemins.py android/
+
+      - name: Mettre en cache l'atelier buildozer (SDK/NDK, compilations)
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.buildozer
+            assistant-local/android/.buildozer
+          key: buildozer-${{ runner.os }}-${{ hashFiles('assistant-local/android/buildozer.spec') }}
+          restore-keys: |
+            buildozer-${{ runner.os }}-
+
+      - name: Compiler l'APK
+        working-directory: assistant-local/android
+        run: buildozer -v android debug
+
+      - name: Montrer ce qui a été produit
+        working-directory: assistant-local/android
+        run: ls -la bin/ || true
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: x4lt-android-apk
+          path: assistant-local/android/bin/*.apk
+          if-no-files-found: error
+          retention-days: 7

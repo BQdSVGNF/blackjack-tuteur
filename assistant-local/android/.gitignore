@@ -1,0 +1,12 @@
+# Modules partagés copiés par le workflow au moment du build (source unique : assistant-local/)
+/licence.py
+/ed25519_pur.py
+/marque.py
+/chemins.py
+
+# Sorties de compilation buildozer
+/.buildozer/
+/bin/
+/build/
+*.pyc
+__pycache__/
