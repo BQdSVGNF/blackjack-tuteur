@@ -29,11 +29,18 @@ jobs:
         with:
           python-version: "3.11"
 
+      # Gradle (l'assembleur d'APK) exige Java 17 : les machines GitHub ont une version
+      # plus récente par défaut, qui fait planter le build. On impose donc Java 17.
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
       - name: Dépendances système
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
-            git zip unzip openjdk-17-jdk python3-pip autoconf libtool pkg-config \
+            git zip unzip python3-pip autoconf libtool pkg-config \
             zlib1g-dev libncurses-dev libncursesw5-dev libtinfo6 cmake libffi-dev \
             libssl-dev build-essential ccache libltdl-dev
 
