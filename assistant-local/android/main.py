@@ -32,6 +32,20 @@ VERT   = H('#50dc78ff')
 
 Window.clearcolor = NOIR
 
+# --- Serrure Android (clé publique), GRAVÉE EN DUR ---
+# Sur Android, les fichiers embarqués (config_licence.json) ne sont pas toujours
+# trouvables au bon endroit : on ne dépend donc d'aucun fichier. On force aussi la
+# marque x4lt. Comme ça l'appli a toujours sa serrure, même si un fichier manque.
+_PUB_HEX = "b8220bcf202fb4ac89d61f4d6a68f41c9e75fcf69de2a1f39e33def86f12ec6e"
+import marque as _marque          # noqa: E402
+try:
+    _marque.ID = "x4lt"
+    _marque.M = dict(_marque.MARQUES["x4lt"])
+except Exception:
+    pass
+import licence as _licence         # noqa: E402
+_licence.config = lambda: {"public": bytes.fromhex(_PUB_HEX)}
+
 
 def _bouton(texte, couleur=ROUGE, on_press=None, hauteur=54):
     b = Button(text=texte, size_hint_y=None, height=dp(hauteur),
@@ -122,6 +136,8 @@ class X4LTApp(App):
 
         self.statut = _label(message or "", ROUGE2 if erreur else VERT, 14, True)
         corps.add_widget(self.statut)
+        corps.add_widget(_label("serrure " + _licence.config()["public"].hex()[:8]
+                                + "…  ·  v1.1", GRIS, 10, False, 'center'))
 
     def _coller(self, *a):
         try:
@@ -153,7 +169,7 @@ class X4LTApp(App):
             "mauvaise_marque": "Cette clé n'est pas une clé X4LT.",
             "expiree": "Cette clé est déjà expirée.",
         }
-        self._dire(raisons.get(c, "Clé refusée."), True)
+        self._dire(raisons.get(c, "Clé refusée.") + "  (code : " + str(c) + ")", True)
 
     def _dire(self, texte, erreur=False):
         self.statut.color = ROUGE2 if erreur else VERT
