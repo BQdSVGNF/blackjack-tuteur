@@ -55,13 +55,13 @@ jobs:
           mkdir -p livraison
           cp dist/X4LT-Panel.exe livraison/
           cp config_licence.json livraison/
-          cat > livraison/lancer_panel.bat <<'EOF'
-@echo off
-cd /d "%~dp0"
-set "X4LT_PANEL_DONNEES=%~dp0donnees"
-where wt.exe >nul 2>nul && (start "" wt.exe -F --title "X4LT Panel" "%~dp0X4LT-Panel.exe" & exit /b)
-start "X4LT Panel" /max "%~dp0X4LT-Panel.exe"
-EOF
+          {
+            echo '@echo off'
+            echo 'cd /d "%~dp0"'
+            echo 'set "X4LT_PANEL_DONNEES=%~dp0donnees"'
+            echo 'where wt.exe >nul 2>nul && (start "" wt.exe -F --title "X4LT Panel" "%~dp0X4LT-Panel.exe" & exit /b)'
+            echo 'start "X4LT Panel" /max "%~dp0X4LT-Panel.exe"'
+          } > livraison/lancer_panel.bat
           sed -i 's/$/\r/' livraison/lancer_panel.bat
           ls -la livraison
 
