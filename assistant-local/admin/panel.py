@@ -29,7 +29,14 @@ import ed25519_pur as ed                               # noqa: E402
 import licence as L                                    # noqa: E402
 import marque                                          # noqa: E402
 
-DONNEES = os.environ.get("X4LT_PANEL_DONNEES") or os.path.join(ICI, "donnees")
+# Dossier du panel (là où vivent donnees/, clients/, a_envoyer/). En .exe PyInstaller « onefile »,
+# __file__ pointe vers un dossier TEMPORAIRE (_MEI…) recréé à chaque lancement : il faut prendre le
+# dossier de X4LT-Panel.exe, sinon le panel ne trouve pas les serrures et en invente de nouvelles.
+if getattr(sys, "frozen", False):
+    BASE = os.path.dirname(os.path.abspath(sys.executable))
+else:
+    BASE = ICI
+DONNEES = os.environ.get("X4LT_PANEL_DONNEES") or os.path.join(BASE, "donnees")
 PRODUITS = [("x4lt", "X4LT")]          # marques que ce panel peut créer (fsociety retiré)
 
 # Chaque SYSTÈME a sa propre serrure (sa paire de clés). Une clé signée pour un système
@@ -49,6 +56,7 @@ class Base:
         # cle_android.txt. Si un fichier manque, on en crée un (pour ne jamais planter).
         self.secrets = {}
         self.publics = {}
+        self.nouvelles = []                             # serrures qu'on a dû INVENTER (à signaler)
         for pid, _nom in PLATEFORMES:
             f = os.path.join(dossier, "cle_%s.txt" % pid)
             if not os.path.exists(f):                   # ancien fichier unique : on le réutilise pour windows
@@ -57,6 +65,7 @@ class Base:
                 else:
                     s, _ = ed.nouvelle_cle()
                     self._ecrire(f, s.hex())
+                    self.nouvelles.append(pid)
             with open(f, encoding="ascii") as fh:
                 s = bytes.fromhex(fh.read().strip())
             self.secrets[pid] = s
@@ -191,6 +200,24 @@ class Panel:
             os.system("")                              # active les couleurs ANSI de la console
             os.system("title X4LT - panel admin")
         self.base = Base()
+        if self.base.nouvelles:
+            self.alerte_serrures()
+
+    def alerte_serrures(self):
+        """Le panel n'a pas trouvé certaines serrures dans donnees/ et en a créé de NOUVELLES :
+        les outils déjà distribués refuseront les clés signées avec. On le dit très fort."""
+        noms = dict(PLATEFORMES)
+        _effacer()
+        print(f"\n  {ROUGE}{G}⚠  ATTENTION : SERRURE(S) INTROUVABLE(S){B}\n")
+        print(f"  {BLANC}Dossier lu :{B} {self.base.dossier}\n")
+        for pid in self.base.nouvelles:
+            print(f"  {JAUNE}• {noms[pid]} : aucune serrure trouvée → une NOUVELLE a été créée "
+                  f"({self.base.publics[pid].hex()[:8]}…){B}")
+        print(f"\n  {GRIS}Les outils {', '.join(noms[p] for p in self.base.nouvelles)} déjà installés "
+              f"REFUSERONT les clés faites avec.")
+        print(f"  Si tu as reçu un dossier « donnees » avec tes serrures, mets-le À CÔTÉ de "
+              f"X4LT-Panel.exe puis relance.{B}\n")
+        _pause()
 
     # ------------------------------------------------------------------ en-tête
     def entete(self, titre=""):
@@ -299,7 +326,10 @@ class Panel:
         if copie:
             print(f"  {VERT}(copiée dans le presse-papiers : tu n'as qu'à la coller à la personne){B}")
         print(f"  {JAUNE}Cette clé n'ouvre QUE l'outil {nom_plat}.{B} "
-              f"{GRIS}Elle se vérifie sur le PC de la personne, sans Internet. 1 clé = 1 PC.{B}\n")
+              f"{GRIS}Elle se vérifie sur le PC de la personne, sans Internet. 1 clé = 1 PC.{B}")
+        print(f"  {GRIS}Serrure {nom_plat} utilisée : {B}{BLANC}"
+              f"{self.base.publics[plateforme].hex()[:8]}…{B}"
+              f"{GRIS}  (doit être la même que « serrure … » en bas de l'appli){B}\n")
         _pause()
 
     def liste(self):
@@ -387,8 +417,8 @@ class Panel:
         if plateforme is None:
             return
         print()
-        src = os.path.join(ICI, "clients")
-        dst = os.path.join(ICI, "a_envoyer")
+        src = os.path.join(BASE, "clients")
+        dst = os.path.join(BASE, "a_envoyer")
         os.makedirs(dst, exist_ok=True)
         cfg = json.dumps({"cle_publique": self.base.publics[plateforme].hex()}, indent=1)
         faits = []
