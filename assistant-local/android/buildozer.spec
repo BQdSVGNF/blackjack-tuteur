@@ -10,10 +10,10 @@ package.domain = org.x4lt
 source.dir = .
 source.include_exts = py,json
 
-version = 1.0
+version = 1.2
 
 # Python pur + Kivy (interface tactile). Pas de réseau à l'étape 1.
-requirements = python3,kivy
+requirements = python3,kivy,certifi
 
 orientation = portrait
 fullscreen = 0

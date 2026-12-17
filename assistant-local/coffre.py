@@ -21,7 +21,17 @@ import hashlib
 import hmac
 import os
 
-import interface as ui
+
+class _UiParesseuse:
+    """L'affichage terminal (interface.py) n'est chargé qu'au premier écran utilisé : la
+    logique pure (chiffrer_octets / dechiffrer_octets) reste importable sans lui, par
+    exemple dans l'appli Android, qui n'a pas de terminal."""
+    def __getattr__(self, nom):
+        import interface
+        return getattr(interface, nom)
+
+
+ui = _UiParesseuse()
 
 MAGIC = b"FSOCV1\x00\x00"          # 8 octets : coffre fsociety
 EXT = ".fsoc"

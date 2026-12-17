@@ -10,3 +10,8 @@
 /build/
 *.pyc
 __pycache__/
+/reseau.py
+/coffre.py
+# image du pirate embarquée, générée au build depuis pirate_x4lt.bin
+/pirate_data.py
+/sortie/

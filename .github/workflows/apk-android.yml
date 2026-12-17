@@ -11,6 +11,9 @@ on:
     paths:
       - '.github/workflows/apk-android.yml'
       - 'assistant-local/android/**'
+      - 'assistant-local/reseau.py'
+      - 'assistant-local/coffre.py'
+      - 'assistant-local/licence.py'
 
 permissions:
   contents: read
@@ -48,7 +51,10 @@ jobs:
         run: pip install --upgrade buildozer==1.5.0 cython==0.29.36
 
       - name: Copier les modules partagés dans l'appli
-        run: cp licence.py ed25519_pur.py marque.py chemins.py android/
+        run: |
+          cp licence.py ed25519_pur.py marque.py chemins.py reseau.py coffre.py android/
+          # l'image du pirate est embarquée DANS le code (aucun fichier à chercher sur le téléphone)
+          python3 -c "import base64; d = base64.b64encode(open('pirate_x4lt.bin', 'rb').read()).decode(); open('android/pirate_data.py', 'w').write('DONNEES = %r\n' % d)"
 
       - name: Mettre en cache l'atelier buildozer (SDK/NDK, compilations)
         uses: actions/cache@v4
@@ -68,9 +74,43 @@ jobs:
         working-directory: assistant-local/android
         run: ls -la bin/ || true
 
+      # Signature STABLE : sans elle, chaque build a une clé de signature différente et
+      # Android refuse d'installer la nouvelle version par-dessus l'ancienne (il faut
+      # désinstaller, donc réactiver). La clé est gardée dans le cache GitHub du dépôt,
+      # jamais dans le dépôt lui-même (il est public).
+      - name: Récupérer la clé de signature
+        uses: actions/cache@v4
+        with:
+          path: ~/.x4lt-signature
+          key: x4lt-signature-apk-v1
+
+      - name: Créer la clé de signature (seulement la première fois)
+        run: |
+          mkdir -p ~/.x4lt-signature
+          if [ ! -f ~/.x4lt-signature/x4lt.keystore ]; then
+            keytool -genkeypair -keystore ~/.x4lt-signature/x4lt.keystore \
+              -storepass x4ltandroid -keypass x4ltandroid -alias x4lt \
+              -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=X4LT, O=X4LT, C=FR"
+            echo "Nouvelle clé de signature créée."
+          else
+            echo "Clé de signature existante réutilisée."
+          fi
+
+      - name: Signer l'APK avec la clé stable
+        working-directory: assistant-local/android
+        run: |
+          APKSIGNER=$(find ~/.buildozer -path "*build-tools*" -name apksigner -type f | sort -V | tail -1)
+          echo "apksigner : $APKSIGNER"
+          test -n "$APKSIGNER"
+          mkdir -p sortie
+          "$APKSIGNER" sign --ks ~/.x4lt-signature/x4lt.keystore --ks-pass pass:x4ltandroid \
+            --ks-key-alias x4lt --key-pass pass:x4ltandroid \
+            --out sortie/X4LT.apk "$(ls bin/*.apk | head -1)"
+          "$APKSIGNER" verify --print-certs sortie/X4LT.apk | head -4
+
       - uses: actions/upload-artifact@v4
         with:
           name: x4lt-android-apk
-          path: assistant-local/android/bin/*.apk
+          path: assistant-local/android/sortie/X4LT.apk
           if-no-files-found: error
           retention-days: 7

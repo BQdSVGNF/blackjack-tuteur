@@ -108,7 +108,8 @@ def ping(cible, nb=4):
         out.append(KV("Temps moyen", m.group(1) + " ms"))
     if perte:
         out.append(KV("Perte de paquets", perte.group(1) + " %"))
-    if not m and not perte:
+    tout_perdu = bool(perte) and float(perte.group(1)) >= 100
+    if (not m and not perte) or tout_perdu:
         out.append(BAD("Réponse", "l'hôte ne répond pas au ping (ou bloque l'ICMP)."))
     else:
         out.append(OK("L'hôte répond."))
