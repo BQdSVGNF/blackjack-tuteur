@@ -1,0 +1,53 @@
+name: Construire le client X4LT (Windows)
+
+# Fabrique le .exe de l'OUTIL X4LT pour Windows, avec la serrure (clé publique) propre
+# au système Windows. Une clé « Windows » créée dans le panel n'ouvre que cet outil.
+# Résultat = un artefact téléchargeable « x4lt-client-windows ».
+on:
+  workflow_dispatch:
+  push:
+    branches: [ccr-97986a43-iqxhje]
+    paths: ['.github/workflows/client-windows.yml']
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: bash
+        working-directory: assistant-local
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Installer PyInstaller + Pillow
+        run: python -m pip install --disable-pip-version-check pyinstaller==6.22.3 pillow
+
+      - name: Injecter la serrure Windows (clé publique)
+        run: |
+          echo '{"cle_publique": "e27e95e3118231a9d6434b7c64d6b797fac9955c1e471410babd0dd87042dfa4"}' > config_licence.json
+
+      - name: Reconstruire l'arbre du client X4LT (sans clé privée)
+        run: python fsociety/dev/arbre_client.py x4lt build_out/X4LT
+
+      - name: Fabriquer le .exe
+        run: python build_out/X4LT/faire_un_exe/construire_exe.py build_out/X4LT
+
+      - name: Rassembler la livraison
+        run: |
+          mkdir -p livraison
+          cp build_out/X4LT/exe/dist/* livraison/
+          ls -la livraison
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: x4lt-client-windows
+          path: assistant-local/livraison
+          if-no-files-found: error
+          retention-days: 7

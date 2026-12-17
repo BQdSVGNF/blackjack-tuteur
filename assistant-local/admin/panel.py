@@ -32,6 +32,10 @@ import marque                                          # noqa: E402
 DONNEES = os.environ.get("X4LT_PANEL_DONNEES") or os.path.join(ICI, "donnees")
 PRODUITS = [("x4lt", "X4LT")]          # marques que ce panel peut créer (fsociety retiré)
 
+# Chaque SYSTÈME a sa propre serrure (sa paire de clés). Une clé signée pour un système
+# n'ouvre QUE l'outil de ce système-là. Les clés privées vivent dans donnees/cle_<systeme>.txt.
+PLATEFORMES = [("windows", "Windows"), ("kali", "Kali"), ("android", "Android")]
+
 
 # =================================================================== la base de licences
 class Base:
@@ -41,12 +45,28 @@ class Base:
         self.f_lic = os.path.join(dossier, "licences.json")
         self.f_cle = os.path.join(dossier, "cle_privee.txt")
         self.licences = self._lire(self.f_lic, {})
-        if not os.path.exists(self.f_cle):              # premier lancement sans clé : on en crée une
-            s, _ = ed.nouvelle_cle()
-            self._ecrire(self.f_cle, s.hex())
-        with open(self.f_cle, encoding="ascii") as f:
-            self.secret = bytes.fromhex(f.read().strip())
-        self.public = ed.cle_publique(self.secret)
+        # Une serrure (paire de clés) par SYSTÈME : donnees/cle_windows.txt, cle_kali.txt,
+        # cle_android.txt. Si un fichier manque, on en crée un (pour ne jamais planter).
+        self.secrets = {}
+        self.publics = {}
+        for pid, _nom in PLATEFORMES:
+            f = os.path.join(dossier, "cle_%s.txt" % pid)
+            if not os.path.exists(f):                   # ancien fichier unique : on le réutilise pour windows
+                if pid == "windows" and os.path.exists(self.f_cle):
+                    os.replace(self.f_cle, f)
+                else:
+                    s, _ = ed.nouvelle_cle()
+                    self._ecrire(f, s.hex())
+            with open(f, encoding="ascii") as fh:
+                s = bytes.fromhex(fh.read().strip())
+            self.secrets[pid] = s
+            self.publics[pid] = ed.cle_publique(s)
+        # alias « serrure courante » (Windows) pour les écrans qui n'en visent qu'une
+        self.secret = self.secrets["windows"]
+        self.public = self.publics["windows"]
+
+    def fichier_cle(self, plateforme):
+        return os.path.join(self.dossier, "cle_%s.txt" % plateforme)
 
     @staticmethod
     def _lire(chemin, defaut):
@@ -70,10 +90,11 @@ class Base:
         self._ecrire(self.f_lic, self.licences)
 
     # ------------------------------------------------------------------ créer / gérer
-    def creer(self, produit, duree_s, note=""):
-        """Fabrique une clé-licence SIGNÉE (le pass + sa date de fin dedans) et la garde
-        dans la liste (pour ta mémoire). Renvoie la clé complète à envoyer."""
+    def creer(self, produit, plateforme, duree_s, note=""):
+        """Fabrique une clé-licence SIGNÉE avec la serrure du SYSTÈME choisi (elle n'ouvrira
+        que l'outil de ce système) et la garde dans la liste. Renvoie la clé à envoyer."""
         prefixe = marque.MARQUES[produit]["prefixe"]
+        secret = self.secrets[plateforme]
         t = int(time.time())
         duree_s = int(duree_s)
         fin = (t + duree_s) if duree_s else 0           # 0 = à vie
@@ -81,9 +102,9 @@ class Base:
         while ident in self.licences:
             ident = secrets.token_hex(5)
         contenu = {"v": 3, "id": ident, "marque": produit, "duree": duree_s, "fin": fin, "emis": t}
-        cle = L.fabriquer_cle(contenu, self.secret, prefixe)
-        self.licences[ident] = {"marque": produit, "duree": duree_s, "fin": fin,
-                                "note": note[:40], "cree": t, "cle": cle}
+        cle = L.fabriquer_cle(contenu, secret, prefixe)
+        self.licences[ident] = {"marque": produit, "plat": plateforme, "duree": duree_s,
+                                "fin": fin, "note": note[:40], "cree": t, "cle": cle}
         self.sauver()
         return cle
 
@@ -186,10 +207,12 @@ class Panel:
 
     # ------------------------------------------------------------------ tableau / choisir
     def tableau(self, ids):
-        print(f"  {GRIS}{'n°':>3}  {'pour':<14} {'pass':<15} {'reste':<16} {'statut':<9} "
-              f"{'créée le':<16} aperçu de la clé{B}")
+        print(f"  {GRIS}{'n°':>3}  {'pour':<12} {'système':<9} {'pass':<14} {'reste':<15} {'statut':<9} "
+              f"{'créée le':<16} aperçu{B}")
+        noms_plat = dict(PLATEFORMES)
         for i, ident in enumerate(ids, 1):
             r = self.base.licences[ident]
+            plat = noms_plat.get(r.get("plat"), "?")
             st = self.base.statut(ident)
             reste = self.base.reste(ident)
             if reste is None:
@@ -199,8 +222,9 @@ class Panel:
             else:
                 t_reste, c_reste = L.compte(reste), (JAUNE if reste < 86400 else BLANC)
             apercu = (r.get("cle", "")[:14] + "…") if r.get("cle") else "—"
-            print(f"  {BLANC}{i:>3}{B}  {(r['note'] or '—')[:14]:<14} {L.nom_pass(r['duree'])[:15]:<15} "
-                  f"{c_reste}{t_reste:<16}{B} {COUL_STATUT.get(st, '')}{st:<9}{B} "
+            print(f"  {BLANC}{i:>3}{B}  {(r['note'] or '—')[:12]:<12} {plat:<9} "
+                  f"{L.nom_pass(r['duree'])[:14]:<14} "
+                  f"{c_reste}{t_reste:<15}{B} {COUL_STATUT.get(st, '')}{st:<9}{B} "
                   f"{GRIS}{_date(r['cree'])[:16]:<16} {apercu}{B}")
 
     def choisir(self, titre):
@@ -226,12 +250,23 @@ class Panel:
         p = _demander(invite)
         return PRODUITS[int(p) - 1][0] if (p.isdigit() and 1 <= int(p) <= len(PRODUITS)) else None
 
+    def _choisir_plateforme(self, invite="Pour quel système"):
+        """Le SYSTÈME de la personne : la clé ne marchera que sur celui-là."""
+        for i, (pid, nom) in enumerate(PLATEFORMES, 1):
+            print(f"  {BLANC}[{i}]{B} {nom}  {GRIS}(empreinte {self.base.publics[pid].hex()[:8]}…){B}")
+        p = _demander(invite)
+        return PLATEFORMES[int(p) - 1][0] if (p.isdigit() and 1 <= int(p) <= len(PLATEFORMES)) else None
+
     # ------------------------------------------------------------------ créer
     def creer(self):
         self.entete("CRÉER UNE LICENCE")
         produit = self._choisir_produit("Pour quel outil")
         if produit is None:
             return
+        plateforme = self._choisir_plateforme("Pour quel système (1/2/3)")
+        if plateforme is None:
+            return
+        print()
         durees = [86400, 7 * 86400, 30 * 86400, 90 * 86400, 365 * 86400, 0]
         print()
         for i, s in enumerate(durees, 1):
@@ -248,7 +283,7 @@ class Panel:
         else:
             return
         note = _demander("Pour qui ? (pseudo, facultatif)")
-        cle = self.base.creer(produit, duree, note)
+        cle = self.base.creer(produit, plateforme, duree, note)
         copie = False
         if os.name == "nt":
             try:
@@ -256,12 +291,15 @@ class Panel:
                 copie = True
             except Exception:
                 pass
-        print(f"\n  {VERT}{G}✔ Licence créée{B} {GRIS}({marque.MARQUES[produit]['nom']}, {L.nom_pass(duree)}){B}\n")
+        nom_plat = dict(PLATEFORMES)[plateforme]
+        print(f"\n  {VERT}{G}✔ Licence créée{B} {GRIS}({marque.MARQUES[produit]['nom']} · "
+              f"{nom_plat} · {L.nom_pass(duree)}){B}\n")
         print(f"  {GRIS}La clé (recopie-la EN ENTIER, d'un bloc) :{B}\n")
         print(f"    {BLANC}{cle}{B}\n")
         if copie:
             print(f"  {VERT}(copiée dans le presse-papiers : tu n'as qu'à la coller à la personne){B}")
-        print(f"  {GRIS}Elle se vérifie sur le PC de la personne, sans Internet. 1 clé = 1 PC.{B}\n")
+        print(f"  {JAUNE}Cette clé n'ouvre QUE l'outil {nom_plat}.{B} "
+              f"{GRIS}Elle se vérifie sur le PC de la personne, sans Internet. 1 clé = 1 PC.{B}\n")
         _pause()
 
     def liste(self):
@@ -308,7 +346,10 @@ class Panel:
         produit = self._choisir_produit("Quel outil")
         if produit is None:
             return
-        cle = self.base.creer(produit, 0, "admin (ce PC)")
+        plateforme = self._choisir_plateforme("Quel système tourne sur CE PC (1/2/3)")
+        if plateforme is None:
+            return
+        cle = self.base.creer(produit, plateforme, 0, "admin (ce PC)")
         jeton = cle.split(".", 1)[1]
         ok = L.ecrire_fichier({"jeton": jeton, "pc": L.empreinte_pc(),
                                "horloge": int(time.time())}, produit)
@@ -342,10 +383,14 @@ class Panel:
 
     def zips(self):
         self.entete("PRÉPARER LES ZIPS À ENVOYER")
+        plateforme = self._choisir_plateforme("Les zips du dossier « clients » sont pour quel système (1/2/3)")
+        if plateforme is None:
+            return
+        print()
         src = os.path.join(ICI, "clients")
         dst = os.path.join(ICI, "a_envoyer")
         os.makedirs(dst, exist_ok=True)
-        cfg = json.dumps({"cle_publique": self.base.public.hex()}, indent=1)
+        cfg = json.dumps({"cle_publique": self.base.publics[plateforme].hex()}, indent=1)
         faits = []
         for nom in sorted(os.listdir(src)) if os.path.isdir(src) else []:
             if not nom.lower().endswith(".zip"):
@@ -371,14 +416,23 @@ class Panel:
 
     def cles(self):
         self.entete("NOUVELLE PAIRE DE CLÉS")
-        print(f"  {GRIS}Clé publique actuelle (empreinte) : {self.base.public.hex()[:16]}…{B}\n")
-        print(f"  {ROUGE}Attention : si tu changes de clés, TOUTES les licences déjà envoyées cessent")
-        print(f"  de marcher. Il faut refaire « Préparer les zips » (menu 5) et renvoyer les outils.{B}\n")
+        plateforme = self._choisir_plateforme("Changer la serrure de quel système (1/2/3)")
+        if plateforme is None:
+            return
+        nom_plat = dict(PLATEFORMES)[plateforme]
+        print(f"\n  {GRIS}Serrure {nom_plat} actuelle (empreinte) : "
+              f"{self.base.publics[plateforme].hex()[:16]}…{B}\n")
+        print(f"  {ROUGE}Attention : si tu changes la serrure {nom_plat}, TOUTES les clés {nom_plat} déjà")
+        print(f"  envoyées cessent de marcher. Il faut refaire l'outil {nom_plat} avec la nouvelle")
+        print(f"  serrure (menu 5) et le renvoyer. Les autres systèmes ne sont pas touchés.{B}\n")
         if _demander("Tape NOUVELLES CLES pour confirmer") == "NOUVELLES CLES":
             s, _ = ed.nouvelle_cle()
-            Base._ecrire(self.base.f_cle, s.hex())
-            self.base.secret, self.base.public = s, ed.cle_publique(s)
-            print(f"\n  {JAUNE}Fait. Refais « Préparer les zips » (menu 5) et renvoie les outils.{B}\n")
+            Base._ecrire(self.base.fichier_cle(plateforme), s.hex())
+            self.base.secrets[plateforme] = s
+            self.base.publics[plateforme] = ed.cle_publique(s)
+            if plateforme == "windows":
+                self.base.secret, self.base.public = s, self.base.publics[plateforme]
+            print(f"\n  {JAUNE}Fait ({nom_plat}). Refais l'outil {nom_plat} avec cette serrure et renvoie-le.{B}\n")
             _pause()
 
     def boucle(self):

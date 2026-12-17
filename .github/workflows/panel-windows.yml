@@ -9,7 +9,13 @@ on:
   workflow_dispatch:
   push:
     branches: [ccr-97986a43-iqxhje]
-    paths: ['.github/workflows/panel-windows.yml']
+    paths:
+      - '.github/workflows/panel-windows.yml'
+      - 'assistant-local/admin/panel.py'
+      - 'assistant-local/licence.py'
+      - 'assistant-local/ed25519_pur.py'
+      - 'assistant-local/marque.py'
+      - 'assistant-local/chemins.py'
 
 permissions:
   contents: read
