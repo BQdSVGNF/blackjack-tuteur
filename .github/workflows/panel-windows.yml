@@ -1,0 +1,73 @@
+name: Construire le panel (Windows)
+
+# Lancé à la demande (bouton « Run workflow »), ou quand ce fichier change.
+# Les machines Windows de GitHub fabriquent le .exe du PANEL ADMIN (création de clés),
+# SANS la clé privée (le dépôt ne contient que la clé publique). La clé privée est
+# ajoutée hors dépôt, au moment de préparer la livraison. Résultat = un artefact
+# téléchargeable « x4lt-panel-windows ».
+on:
+  workflow_dispatch:
+  push:
+    branches: [ccr-97986a43-iqxhje]
+    paths: ['.github/workflows/panel-windows.yml']
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: bash
+        working-directory: assistant-local
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Installer PyInstaller
+        run: python -m pip install --disable-pip-version-check pyinstaller==6.22.3
+
+      - name: Préparer le dossier de build du panel
+        run: |
+          mkdir -p build_panel
+          cp admin/panel.py licence.py ed25519_pur.py marque.py chemins.py build_panel/
+          echo '{"id": "x4lt"}' > build_panel/marque.json
+          echo '{"cle_publique": "b8220bcf202fb4ac89d61f4d6a68f41c9e75fcf69de2a1f39e33def86f12ec6e"}' > build_panel/config_licence.json
+
+      - name: Fabriquer le .exe du panel
+        working-directory: assistant-local/build_panel
+        run: |
+          python -m PyInstaller --noconfirm --clean --console --onefile \
+            --name "X4LT-Panel" \
+            --paths . \
+            --hidden-import licence --hidden-import ed25519_pur \
+            --hidden-import marque --hidden-import chemins \
+            --add-data "marque.json;." \
+            panel.py
+
+      - name: Rassembler la livraison
+        working-directory: assistant-local/build_panel
+        run: |
+          mkdir -p livraison
+          cp dist/X4LT-Panel.exe livraison/
+          cp config_licence.json livraison/
+          cat > livraison/lancer_panel.bat <<'EOF'
+@echo off
+cd /d "%~dp0"
+set "X4LT_PANEL_DONNEES=%~dp0donnees"
+where wt.exe >nul 2>nul && (start "" wt.exe -F --title "X4LT Panel" "%~dp0X4LT-Panel.exe" & exit /b)
+start "X4LT Panel" /max "%~dp0X4LT-Panel.exe"
+EOF
+          sed -i 's/$/\r/' livraison/lancer_panel.bat
+          ls -la livraison
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: x4lt-panel-windows
+          path: assistant-local/build_panel/livraison
+          if-no-files-found: error
+          retention-days: 7
