@@ -139,6 +139,26 @@ def empreinte_pc():
             except OSError:
                 pass
     if not brut:
+        # Appareils sans machine-id (ex. Android/Termux) : uuid.getnode() n'est
+        # pas stable (Android masque l'adresse MAC), donc on garde un identifiant
+        # anonyme créé UNE SEULE fois dans le dossier perso. Même valeur à chaque
+        # lancement -> la clé reste valable. (Windows/Linux de bureau n'arrivent
+        # jamais ici : ils ont déjà un machine-id.)
+        try:
+            f = os.path.join(os.path.expanduser("~"), ".x4lt-machine-id")
+            try:
+                with open(f, encoding="ascii") as fh:
+                    brut = fh.read().strip()
+            except OSError:
+                brut = ""
+            if not brut:
+                import uuid
+                brut = uuid.uuid4().hex
+                with open(f, "w", encoding="ascii") as fh:
+                    fh.write(brut)
+        except Exception:
+            brut = ""
+    if not brut:
         import uuid
         brut = "%012x" % uuid.getnode()
     return hashlib.sha256(("x4lt-pc-v1::" + brut).encode("utf-8")).hexdigest()[:32]
